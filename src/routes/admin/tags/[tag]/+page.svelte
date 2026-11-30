@@ -140,11 +140,6 @@
 		pinned = pinned.map((item) => item.id === saved.id ? saved : item);
 	}
 
-	function cover(n: Note, coverId: string | null) {
-		pager.patch({ ...n, coverId });
-		pinned = pinned.map((x) => (x.id === n.id ? { ...x, coverId } : x));
-	}
-
 	function fmtWhen(at: number): string {
 		return new Date(at).toLocaleString(dayLocale(lang), {
 			day: 'numeric',
@@ -183,39 +178,6 @@
 		}
 	}
 
-	async function edit(id: string, content: string, video?: string, createdAt?: number, title?: string) {
-		try {
-			const body: { content: string; video?: string; created_at?: number; title?: string } = { content };
-			if (video !== undefined) body.video = video;
-			if (createdAt !== undefined) body.created_at = createdAt;
-			if (title !== undefined) body.title = title;
-			const res = await loading.track(fetch(`/api/notes/${id}`, {
-				method: 'PATCH',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(body)
-			}));
-			const d = await res.json();
-			if (!res.ok) throw new Error(d?.error ?? 'Failed to save note.');
-			const note = d.note as Note;
-			// An edit that drops the tag removes the note from this page.
-			if (pager.hasTag(note)) {
-				const wasLoaded = pager.notes.some((n) => n.id === note.id);
-				if (wasLoaded && !pager.replaceSorted(note)) {
-					showToast('Note saved. Scroll down to find it.', 'success');
-				}
-				invalidateTagChoices();
-				pinned = pinned
-					.map((x) => (x.id === note.id ? note : x))
-					.sort((a, b) => b.created_at - a.created_at);
-			} else {
-				pager.remove(id);
-				pinned = pinned.filter((x) => x.id !== id);
-			}
-		} catch (e) {
-			showToast((e as Error)?.message ?? 'Failed to save note.');
-			throw e;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -279,11 +241,9 @@
 				<Timeline
 					notes={pinned}
 					onDelete={remove}
-					onEdit={edit}
 					onFeature={feature}
 					onPublish={publish}
 					onToggleMonospace={toggleMonospace}
-					onCover={cover}
 					onLoadMore={() => pager.loadMore()}
 					hasMore={false}
 					loadingMore={false}
@@ -304,11 +264,9 @@
 					<Timeline
 						notes={pager.notes}
 						onDelete={remove}
-						onEdit={edit}
 						onFeature={feature}
 						onPublish={publish}
 						onToggleMonospace={toggleMonospace}
-						onCover={cover}
 						onLoadMore={() => pager.loadMore()}
 						hasMore={pager.hasMore}
 						loadingMore={pager.loading}

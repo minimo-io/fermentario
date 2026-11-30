@@ -104,7 +104,7 @@ async function saveMotto(value: string): Promise<void> {
 	 *  the admin shell above them. EPUB readers also use the full viewport. */
 	const barePage = $derived(
 		page.url.pathname.startsWith('/admin/book/') ||
-			/^\/admin\/(?:notes|todo|principles)\/[^/]+\/?$/.test(page.url.pathname)
+			/^\/admin\/(?:notes|todo|principles)\/[^/]+(?:\/edit)?\/?$/.test(page.url.pathname)
 	);
 
 	/** The URL is the section: no view state, no sessionStorage to restore.
@@ -662,7 +662,7 @@ async function saveMotto(value: string): Promise<void> {
 		}
 	}
 
-	async function handleEdit(id: string, content: string, video?: string, createdAt?: number, title?: string) {
+	async function handleEdit(id: string, content: string, video?: string, createdAt?: number, title?: string): Promise<Note> {
 		const body: { content: string; video?: string; created_at?: number; title?: string } = { content };
 		if (video !== undefined) body.video = video;
 		if (createdAt !== undefined) body.created_at = createdAt;
@@ -683,6 +683,7 @@ async function saveMotto(value: string): Promise<void> {
 			.map((f) => (f.id === note.id ? note : f))
 			.sort((a, b) => b.created_at - a.created_at);
 		invalidateTagChoices();
+		return note;
 	}
 
 	async function handleToggleMonospace(n: Note) {

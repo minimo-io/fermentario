@@ -22,11 +22,9 @@
 			<Timeline
 				notes={n.featured}
 				onDelete={n.onDeleteNote}
-				onEdit={n.onEditNote}
 				onFeature={n.onFeatureNote}
 				onPublish={n.onPublishNote}
 				onToggleMonospace={n.onToggleMonospace}
-				onCover={n.onCoverNote}
 				onLoadMore={n.onLoadMore}
 				hasMore={false}
 				loadingMore={false}
@@ -58,11 +56,9 @@
 	<Timeline
 		notes={n.notes}
 		onDelete={n.onDeleteNote}
-		onEdit={n.onEditNote}
 		onFeature={n.onFeatureNote}
 		onPublish={n.onPublishNote}
 		onToggleMonospace={n.onToggleMonospace}
-		onCover={n.onCoverNote}
 		onLoadMore={n.onLoadMore}
 		hasMore={n.hasMore}
 		loadingMore={n.loadingMore}

@@ -6,8 +6,6 @@
 	import Star from '@lucide/svelte/icons/star';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import NoteBody from '$lib/components/NoteBody.svelte';
-	import NoteEditorModal from '$lib/components/NoteEditorModal.svelte';
-	import { youTubeWatchUrl } from '$lib/youtube';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import CommentItem from '$lib/components/CommentItem.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -15,7 +13,6 @@
 	import NoteActionsMenu from '$lib/components/NoteActionsMenu.svelte';
 	import { contentWidthClass } from '$lib/display';
 	import { sortComments } from '$lib/comments';
-	import { withTrailingHashtags } from '$lib/hashtags';
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { preferredSpeechVoiceURI, speakText, speechStartedMessage, type SpeechLang } from '$lib/speech';
@@ -28,10 +25,6 @@
 	let comments = $state<NoteComment[]>(data.comments);
 	let lang = $state('en');
 	let contentClass = $state('max-w-2xl');
-	let editing = $state(false);
-	let editTitle = $state('');
-	let editContent = $state('');
-	let editVideo = $state('');
 	let confirming = $state(false);
 	let menuOpen = $state(false);
 	let reading = $state(false);
@@ -140,40 +133,6 @@
 		note = d.note as Note;
 	}
 
-	async function saveEdit(content: string, video: string, createdAt: number, cover: string | null | undefined, title: string) {
-		try {
-			const res = await loading.track(fetch(`/api/notes/${note.id}`, {
-				method: 'PATCH',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content, title, video, created_at: createdAt })
-			}));
-			const d = await res.json();
-			if (!res.ok) throw new Error(d?.error ?? 'Failed to save note.');
-			if (cover !== undefined) {
-				if (cover === null) {
-					const coverRes = await loading.track(fetch(`/api/notes/${note.id}/photo`, { method: 'DELETE' }));
-					if (!coverRes.ok) throw new Error('Could not remove the cover image.');
-				} else {
-					const pres = await loading.track(fetch(`/api/notes/${note.id}/photo`, {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ photo: cover })
-					}));
-					const pd = await pres.json();
-					if (!pres.ok) throw new Error(pd?.error ?? 'Could not save the cover image.');
-				}
-			}
-			editing = false;
-			await refresh();
-		} catch (e) {
-			throw e;
-		}
-	}
-
-	function cancelEdit() {
-		editing = false;
-	}
-
 	async function remove() {
 		const res = await loading.track(fetch(`/api/notes/${note.id}`, { method: 'DELETE' }));
 		if (!res.ok) {
@@ -265,12 +224,7 @@
 
 	function openEdit() {
 		menuOpen = false;
-		editTitle = note.title ?? '';
-		editContent = withTrailingHashtags(note.content, note.tags);
-		// Prefill the URL, not the stored id: the id would fail the API's URL
-		// check on a text-only edit.
-		editVideo = note.video ? youTubeWatchUrl(note.video) : '';
-		editing = true;
+		void goto(`/admin/notes/${note.id}/edit`);
 	}
 </script>
 
@@ -313,18 +267,15 @@
 			<div class="flex items-start gap-2">
 				{#if note.featured}<Star class="mt-1 h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
 				<div class="min-w-0 flex-1">
-					{#if !editing}
-						<NoteBody
-							{note}
-							variant="page"
-							removableTags
-							onRemoveTag={removeTag}
-							{lang}
-						/>
-					{/if}
+					<NoteBody
+						{note}
+						variant="page"
+						removableTags
+						onRemoveTag={removeTag}
+						{lang}
+					/>
 				</div>
-				{#if !editing}
-					<button
+				<button
 						type="button"
 						class="max-sm:absolute max-sm:top-1 max-sm:right-2 max-sm:bg-white/90 dark:max-sm:bg-stone-900/90 grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
 						aria-label="Note actions"
@@ -332,7 +283,6 @@
 					>
 						<EllipsisVertical class="h-5 w-5" />
 					</button>
-				{/if}
 			</div>
 		</article>
 
@@ -368,21 +318,6 @@
 		</section>
 	</div>
 </main>
-
-{#if editing}
-	<NoteEditorModal
-		{note}
-		title={editTitle}
-		content={editContent}
-		video={editVideo}
-		coverId={note.coverId ?? null}
-		onTitle={(value) => (editTitle = value)}
-		onContent={(value) => (editContent = value)}
-		onVideo={(value) => (editVideo = value)}
-		onSave={saveEdit}
-		onCancel={cancelEdit}
-	/>
-{/if}
 
 {#if addingComment}
 	<CommentModal

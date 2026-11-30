@@ -447,6 +447,11 @@
 			}
 		}
 	},
+	"GET /admin/notes/[id]/edit": {
+		"status": 200,
+		"hasMonospaceTextarea": true,
+		"hasBackToNote": true
+	},
 	"PATCH /api/notes/[id] published": {
 		"status": 200,
 		"body": {

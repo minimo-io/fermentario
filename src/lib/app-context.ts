@@ -15,7 +15,7 @@ export interface NotesContext {
 	loadingMore: boolean;
 	onLoadMore: () => void;
 	onDeleteNote: (id: string) => void;
-	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string) => Promise<void>;
+	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string) => Promise<Note>;
 	onToggleMonospace: (note: Note) => Promise<void>;
 	onFeatureNote: (note: Note) => void;
 	onPublishNote: (note: Note) => void;

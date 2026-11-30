@@ -406,6 +406,20 @@ must(
 	(r) => r.status === 200 && r.body.note?.monospace === true,
 	'200 with the per-note font preference'
 );
+const editorResponse = await fetch(`${base}/admin/notes/${id}/edit`);
+const editorHtml = await editorResponse.text();
+const editorCheck = {
+	status: editorResponse.status,
+	hasMonospaceTextarea: /<textarea[^>]*font-mono/.test(editorHtml),
+	hasBackToNote: editorHtml.includes('Back to note')
+};
+results.push(['GET /admin/notes/[id]/edit', editorCheck]);
+must(
+	'GET /admin/notes/[id]/edit',
+	editorCheck,
+	(r) => r.status === 200 && r.hasMonospaceTextarea && r.hasBackToNote,
+	'200 with the dedicated editor and monospace textarea'
+);
 
 const published = await api(
 	'PATCH /api/notes/[id] published',

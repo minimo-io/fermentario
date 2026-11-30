@@ -11,7 +11,8 @@ sizing. Consult this before changing any of them.
   `/admin/businesses/trading`); old section URLs `307` to their `/admin`
   twin. `/` is the public homepage: published notes grouped by year then
   month, both toggleable. `/notes/[id]` is the public note view (drafts
-  `404`); the private note editor lives at `/admin/notes/[id]`. Public
+  `404`); private note pages live at `/admin/notes/[id]` and editing uses
+  `/admin/notes/[id]/edit`. Public
   presentation lives in DB `public_config` and is fetched by the server for
   public routes. Private admin presentation (the reminder) lives in DB
   `admin_config`; theme, entries language, selected system voice and column
@@ -72,8 +73,9 @@ sizing. Consult this before changing any of them.
   full-screen editor. Its optional date/time becomes the note's `created_at`.
   Text and date persist in session storage until save. An unsaved draft puts a
   lime dot on the mini-app button. A selected cover stays in memory until save
-  or reload. Note editing uses the same full-screen `NoteEditorModal` layout
-  on both the list and single-note page; title and video stay in that form.
+  or reload. Note editing uses a separate full-screen `NoteEditorPage` at
+  `/admin/notes/[id]/edit`; its textarea follows the note's monospace
+  preference. Saving or cancelling returns to the note.
   On phones, keep the
   secondary fields collapsed by default so the focused text editor gets the
   available height; expose them under one Details control. The optional date
@@ -936,14 +938,15 @@ decide, and late content (status chips, test results) gets clipped.
   `CommentModal`, the edit-principle dialog) offer a header toggle that expands
   the panel to the viewport; `Escape` then collapses it first, and the other
   fields and buttons stay fixed while the textarea scrolls.
-- **Single note edit** (`/admin/notes/[id]` private, `/notes/[id]` public read-only): Edit replaces the bold note text in the
-  same card with a textarea, the optional YouTube URL and a date/time field,
-  plus Cancel/Save below. No backdrop and no full-screen toggle. `Escape`
-  cancels, `Cmd/Ctrl+Enter` saves. The textarea prefills stored tags as a
+- **Single note edit** (`/admin/notes/[id]/edit`; `/admin/notes/[id]` is the
+  private read view and `/notes/[id]` is public read-only): Edit opens a
+  dedicated full-screen route with optional title, YouTube URL, date/time and
+  cover fields. `Escape` cancels and returns to the note; `Cmd/Ctrl+Enter`
+  saves and returns to the note. The textarea prefills stored tags as a
   trailing hashtag run, so a text edit does not drop them; deleting a hashtag
   removes that tag. A tag that cannot be written as one hashtag token (a
-  multi-word tag from an older note) stays out of the text. The timeline
-  `EditNoteDialog` follows the same rule and carries the same date field.
+  multi-word tag from an older note) stays out of the text. The textarea
+  follows the note's monospace preference.
 - **Principles** (`PrinciplesTab`): cards show the creation date under the
   text. The position number is a small badge on the card's top edge
   (`absolute -top-2 left-3`, `pointer-events-none`), not a fixed column beside
@@ -1011,8 +1014,15 @@ decide, and late content (status chips, test results) gets clipped.
   `Kbd` chip in the modal and in the search palette; `Mod` renders as ⌘ or Ctrl.
   **New note** is the shared full-screen note editor. **Library**
   (`/tools/library`) lists EPUBs and opens the existing full-screen reader.
-  **Password vault** opens a read-only KDBX file in the browser. Its full-screen modal
-  keeps search and selection when closed, hides revealed passwords, and shows
+  **Password vault** opens read-only KDBX files stored on the server under the
+  currently loaded journal directory. The PWA caches the app shell and a
+  journal-scoped copy of selected encrypted KDBX files in IndexedDB for
+  offline unlock. Its full-screen modal lists, adds, replaces and removes
+  server vault files when online. It asks for the master password on every
+  unlock and never stores the password or decrypted entries. A refresh locks
+  the vault; offline use must unlock the cached encrypted file again. It shows
+  explicit online, offline, unavailable and newer-server-copy status.
+  It hides revealed passwords, and shows
   a red unlocked indicator on the mini-app button without replacing other
   indicators. `:vault` opens it and `:lock` locks it. It locks after
   five minutes of inactivity or one minute hidden. Copy feedback briefly turns

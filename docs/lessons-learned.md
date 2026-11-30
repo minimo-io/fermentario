@@ -71,6 +71,12 @@
 - Add `target="_blank"` and `rel="noopener noreferrer"` in the Markdown link
   renderer so inline, auto-linked and table links share safe new-tab behavior.
 
+## Session: Give note editing its own route
+- Use `/admin/notes/[id]/edit` for editing so refresh, direct links and browser
+  history identify the editing state; keep `/admin/notes/[id]` as the read view.
+- Apply the note's monospace preference to the editor textarea, not only the
+  rendered note body.
+
 ## Session: Retire a journal-backed feature
 - Never remove an applied migration from `MIGRATIONS`; keep its schema version
   in the sequence, then add a later migration to drop the retired table.

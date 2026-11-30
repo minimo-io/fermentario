@@ -129,10 +129,6 @@
 
 <div
 	class="fixed inset-0 z-50 flex h-dvh min-h-0 flex-col bg-white dark:bg-stone-900"
-	role="dialog"
-	aria-modal="true"
-	aria-label="Edit note"
-	tabindex="-1"
 	transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 >
 	<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-2 px-6 pt-6">
@@ -141,7 +137,7 @@
 			class="inline-flex min-h-10 items-center gap-2 rounded-full border border-stone-300 px-4 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
 			onclick={onCancel}
 			disabled={saving}
-		><X class="h-3.5 w-3.5" /> Close</button>
+		><X class="h-3.5 w-3.5" /> Back to note</button>
 		<button
 			type="button"
 			class="min-h-10 rounded-full bg-stone-900 px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50 dark:bg-stone-700"
@@ -228,7 +224,7 @@
 	<div class="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
 		<textarea
 			bind:this={textarea}
-			class="h-full w-full resize-none bg-transparent text-base leading-relaxed text-stone-800 outline-none dark:text-stone-200"
+			class="h-full w-full resize-none bg-transparent text-base leading-relaxed text-stone-800 outline-none dark:text-stone-200 {note.monospace ? 'font-mono' : ''}"
 			value={content}
 			oninput={(event) => onContent(event.currentTarget.value)}
 			placeholder="Write a note. Use #tags and [[note links]]."

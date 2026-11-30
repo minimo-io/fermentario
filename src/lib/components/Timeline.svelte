@@ -13,14 +13,11 @@
 	import type { Note } from '$lib/types';
 	import { goto } from '$app/navigation';
 	import { dayLocale } from '$lib/dates';
-	import { withTrailingHashtags } from '$lib/hashtags';
 	import NoteBody from '$lib/components/NoteBody.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import NoteEditorModal from '$lib/components/NoteEditorModal.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import NoteActionsMenu from '$lib/components/NoteActionsMenu.svelte';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
-	import { youTubeWatchUrl } from '$lib/youtube';
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { preferredSpeechVoiceURI, speakText, speechStartedMessage, type SpeechLang } from '$lib/speech';
@@ -28,11 +25,9 @@
 	type Props = {
 		notes: Note[];
 		onDelete: (id: string) => void;
-		onEdit: (id: string, content: string, video?: string, createdAt?: number, title?: string) => Promise<void>;
 		onFeature: (note: Note) => void;
 		onPublish: (note: Note) => void;
 		onToggleMonospace: (note: Note) => Promise<void>;
-		onCover: (note: Note, coverId: string | null) => void;
 		onLoadMore?: () => void;
 		hasMore?: boolean;
 		loadingMore?: boolean;
@@ -42,11 +37,9 @@
 	let {
 		notes,
 		onDelete,
-		onEdit,
 		onFeature,
 		onPublish,
 		onToggleMonospace,
-		onCover,
 		onLoadMore,
 		hasMore,
 		loadingMore,
@@ -58,10 +51,6 @@
 	let speechGeneration = 0;
 	let menuNote = $state<Note | null>(null);
 	let confirmNote = $state<Note | null>(null);
-	let editNote = $state<Note | null>(null);
-	let editTitle = $state('');
-	let editContent = $state('');
-	let editVideo = $state('');
 	let tagTarget = $state<{ note: Note; tag: string } | null>(null);
 
 	// Comments follow the one modal standard: the modal only takes text for
@@ -90,32 +79,6 @@
 		} catch {
 			return false;
 		}
-	}
-
-	function openEdit(n: Note) {
-		menuNote = null;
-		editNote = n;
-		editTitle = n.title ?? '';
-		editContent = withTrailingHashtags(n.content, n.tags);
-		// Prefill the URL, not the stored id: the id would fail the API's URL
-		// check on a text-only edit.
-		editVideo = n.video ? youTubeWatchUrl(n.video) : '';
-	}
-
-	async function uploadCover(n: Note, cover: string | null) {
-		if (cover === null) {
-			await loading.track(fetch(`/api/notes/${n.id}/photo`, { method: 'DELETE' }));
-			onCover(n, null);
-			return;
-		}
-		const res = await loading.track(fetch(`/api/notes/${n.id}/photo`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ photo: cover })
-		}));
-		const d = await res.json();
-		if (!res.ok) throw new Error(d?.error ?? 'Could not save the cover image.');
-		onCover(n, d.id as string);
 	}
 
 	let stopSpeech: (() => void) | null = null;
@@ -301,31 +264,12 @@
 		note={menuNote}
 		onOpen={(n) => { const id = n.id; menuNote = null; void goto(`/admin/notes/${id}`); }}
 		onListen={(n) => { speakNote(n.id, n.content); menuNote = null; }}
-		onEdit={(n) => { openEdit(n); }}
+		onEdit={(n) => { menuNote = null; void goto(`/admin/notes/${n.id}/edit`); }}
 		onDelete={(n) => { menuNote = null; confirmNote = n; }}
 		onFeature={(n) => { menuNote = null; onFeature(n); }}
 		onPublish={(n) => { menuNote = null; onPublish(n); }}
 		onToggleMonospace={onToggleMonospace}
 		onClose={() => (menuNote = null)}
-	/>
-{/if}
-{#if editNote}
-	{@const editing = editNote}
-	<NoteEditorModal
-		note={editing}
-		title={editTitle}
-		content={editContent}
-		video={editVideo}
-		coverId={editing.coverId ?? null}
-		onTitle={(v) => (editTitle = v)}
-		onContent={(v) => (editContent = v)}
-		onVideo={(v) => (editVideo = v)}
-		onSave={async (content, video, createdAt, cover, title) => {
-			await onEdit(editing.id, content, video, createdAt, title);
-			if (cover !== undefined) await uploadCover(editing, cover);
-			editNote = null;
-		}}
-		onCancel={() => (editNote = null)}
 	/>
 {/if}
 {#if confirmNote}
