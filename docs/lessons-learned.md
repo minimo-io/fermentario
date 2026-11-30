@@ -47,6 +47,18 @@
 - Use one cover component for private rows, public rows and note pages so
   image viewing and uncropped detail views stay consistent.
 
+## Session: Persist encrypted vault files per journal
+- Put KDBX files next to the loaded journal database, not in browser storage or
+  the SQLite journal. Derive the directory from the server's active journal
+  handle; never accept a file path from the client.
+- Keep only file names and metadata server-side beside the encrypted bytes.
+  Never persist the master password or decrypted entry data.
+- Lock an open worker if the loaded journal changes, including when the app has
+  no journal during a switch.
+- For offline support, cache only encrypted vault bytes and their journal ID
+  in IndexedDB. Keep API responses out of the service-worker cache, and compare
+  the server file timestamp with the cached file before claiming it is current.
+
 ## Session: Protect vault files from commits
 - Ignore KeePass databases, key files and their backup suffixes throughout the
   repository. Ignore rules do not protect files that Git already tracks, so

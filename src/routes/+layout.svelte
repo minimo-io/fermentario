@@ -18,6 +18,7 @@
 	import VaultModal from '$lib/components/VaultModal.svelte';
 	import { vault } from '$lib/vault.svelte';
 	import { applyStoredTheme, watchSystemTheme } from '$lib/theme';
+	import { connectivity } from '$lib/connectivity.svelte';
 	let { children } = $props();
 
 	/** The EPUB reader owns the whole viewport: no global button over it. */
@@ -110,6 +111,7 @@
 	// the document in sync after hydration, and the watcher follows the OS
 	// preference while the user keeps the `system` choice.
 	onMount(() => {
+		connectivity.init();
 		applyStoredTheme();
 		newNote.loadDraft();
 		try {
@@ -147,6 +149,11 @@
 <svelte:window onkeydown={onGlobalKeydown} />
 
 {@render children()}
+{#if connectivity.initialized && !connectivity.online}
+	<div class="fixed inset-x-0 top-0 z-[90] border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
+		Offline · saved app available; changes that need the server are paused.
+	</div>
+{/if}
 <NewNoteModal />
 {#if vault.open}
 	<VaultModal />

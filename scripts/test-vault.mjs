@@ -30,21 +30,28 @@ try {
 	await page.clock.install();
 	const errors = [];
 	const requests = [];
+	const uploadedIds = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('request', (request) => requests.push({ url: request.url(), body: request.postData() || '' }));
+	page.on('response', async (response) => {
+		if (response.url().endsWith('/api/vaults') && response.request().method() === 'POST') {
+			try { uploadedIds.push((await response.json()).vault.id); } catch {}
+		}
+	});
 	await page.goto(process.env.VAULT_TEST_URL || 'http://127.0.0.1:4173/');
 	await page.getByRole('button', { name: 'Open mini apps', exact: true }).click();
 	await page.getByRole('dialog', { name: 'Mini apps' }).getByRole('button', { name: /Password vault/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'Password vault' });
 	const fixtures = [await fixture(kdbx.Consts.KdfId.Aes), await fixture(kdbx.Consts.KdfId.Argon2id)];
 	if (process.env.VAULT_TEST_FIXTURE) fixtures.push(await readFile(process.env.VAULT_TEST_FIXTURE));
-	for (const data of fixtures) {
-		await dialog.locator('input[type=file]').setInputFiles({ name: 'synthetic.kdbx', mimeType: 'application/octet-stream', buffer: data });
+	for (const [index, data] of fixtures.entries()) {
+		await dialog.locator('input[type=file]').first().setInputFiles({ name: `synthetic-${index}.kdbx`, mimeType: 'application/octet-stream', buffer: data });
+		await dialog.getByRole('button', { name: 'Unlock selected' }).waitFor();
 		await dialog.getByLabel('Master password').fill('wrong');
-		await dialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Unlock selected' }).click();
 		await dialog.getByRole('alert').waitFor();
 		await dialog.getByLabel('Master password').fill('test-master');
-		await dialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Unlock selected' }).click();
 		await dialog.getByLabel('Search vault entries').fill('synthetic');
 		await dialog.getByRole('button', { name: /Synthetic account/ }).click();
 		await dialog.getByRole('button', { name: 'Reveal' }).click();
@@ -57,12 +64,15 @@ try {
 		await dialog.getByRole('button', { name: 'Lock vault' }).click();
 		await dialog.getByLabel('Master password').waitFor();
 	}
-	await dialog.locator('input[type=file]').setInputFiles({ name: 'synthetic.kdbx', mimeType: 'application/octet-stream', buffer: await fixture(kdbx.Consts.KdfId.Aes) });
+	await dialog.locator('input[type=file]').first().setInputFiles({ name: 'synthetic-idle.kdbx', mimeType: 'application/octet-stream', buffer: await fixture(kdbx.Consts.KdfId.Aes) });
 	await dialog.getByLabel('Master password').fill('test-master');
-	await dialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Unlock selected' }).click();
 	await dialog.getByLabel('Search vault entries').waitFor();
 	await page.clock.fastForward(301_000);
 	await dialog.getByLabel('Master password').waitFor();
+	await page.evaluate(async (ids) => {
+		await Promise.all(ids.map((id) => fetch(`/api/vaults/${id}`, { method: 'DELETE' })));
+	}, uploadedIds);
 	if (requests.some(({ url, body }) => /test-master|fixture-secret|fixture-user|synthetic\.kdbx/.test(url + body))) throw new Error('Vault data appeared in a network request');
 	if (errors.length) throw new Error(errors.join('\n'));
 	console.log('Vault smoke: AES and Argon2id unlock, wrong password, search, reveal, modal state, manual and idle lock, and network checks passed.');

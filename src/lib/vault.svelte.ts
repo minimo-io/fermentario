@@ -1,9 +1,10 @@
 export type VaultRow = { id: string; title: string; username: string; url: string; group: string };
 export type VaultDetail = { id: string; password: string; notes: string };
+export type StoredVault = { id: string; name: string; size: number; updatedAt: number };
 
 const IDLE_MS = 5 * 60_000;
 const HIDDEN_MS = 60_000;
-const MAX_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
 class VaultStore {
 	open = $state(false);
@@ -14,10 +15,13 @@ class VaultStore {
 	query = $state('');
 	selected = $state('');
 	detail = $state<VaultDetail | null>(null);
+	selectedVaultId = $state('');
+	journalId = $state('');
 	private worker: Worker | null = null;
 	private idleTimer: ReturnType<typeof setTimeout> | null = null;
 	private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
 	private unlockTimer: ReturnType<typeof setTimeout> | null = null;
+	private journalCheck: ReturnType<typeof setInterval> | null = null;
 	private hiddenAt = 0;
 	private lastActivity = 0;
 	private listening = false;
@@ -25,14 +29,16 @@ class VaultStore {
 	openModal() { this.open = true; }
 	closeModal() { this.open = false; }
 
-	async unlock(file: File, password: string) {
+	async unlock(data: ArrayBuffer, password: string, vaultId: string, journalId: string) {
 		if (this.loading) return;
 		this.error = '';
-		if (!file.size || file.size > MAX_FILE_BYTES) {
-			this.error = 'Choose a KDBX file smaller than 32 MB.';
+		if (!data.byteLength || data.byteLength > MAX_FILE_BYTES) {
+			this.error = 'This vault file is empty or larger than 64 MB.';
 			return;
 		}
 		this.lock();
+		this.selectedVaultId = vaultId;
+		this.journalId = journalId;
 		this.loading = true;
 		const worker = new Worker(new URL('./vault.worker.ts', import.meta.url), { type: 'module' });
 		this.worker = worker;
@@ -64,8 +70,6 @@ class VaultStore {
 			this.error = 'Could not open the vault. Try again.';
 		};
 		try {
-			const data = await file.arrayBuffer();
-			if (worker !== this.worker) return;
 			worker.postMessage({ type: 'unlock', data, password }, [data]);
 		} catch {
 			if (worker !== this.worker) return;
@@ -93,9 +97,11 @@ class VaultStore {
 		if (this.idleTimer) clearTimeout(this.idleTimer);
 		if (this.hiddenTimer) clearTimeout(this.hiddenTimer);
 		if (this.unlockTimer) clearTimeout(this.unlockTimer);
+		if (this.journalCheck) clearInterval(this.journalCheck);
 		this.idleTimer = null;
 		this.hiddenTimer = null;
 		this.unlockTimer = null;
+		this.journalCheck = null;
 		this.hiddenAt = 0;
 		if (this.listening) {
 			document.removeEventListener('pointerdown', this.activity);
@@ -131,6 +137,24 @@ class VaultStore {
 	private startTimers() {
 		this.lastActivity = Date.now();
 		this.idleTimer = setTimeout(() => this.lock(), IDLE_MS);
+		this.journalCheck = setInterval(() => {
+			void fetch('/api/vaults', { cache: 'no-store' })
+				.then(async (response) => ({ ok: response.ok, status: response.status, data: response.ok ? await response.json() as { journalId?: string } : null }))
+				.then(({ ok, status, data }) => {
+					if (!ok && status === 409) {
+						this.lock();
+						this.selectedVaultId = '';
+						this.journalId = '';
+						return;
+					}
+					if (data?.journalId && data.journalId !== this.journalId) {
+						this.lock();
+						this.selectedVaultId = '';
+						this.journalId = data.journalId;
+					}
+				})
+				.catch(() => {});
+		}, 2000);
 		document.addEventListener('pointerdown', this.activity);
 		document.addEventListener('keydown', this.activity);
 		document.addEventListener('visibilitychange', this.visibility);

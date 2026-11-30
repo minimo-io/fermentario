@@ -335,6 +335,43 @@ const invalidNoteCover = await api(
 must('POST /api/notes invalid cover', invalidNoteCover, (r) => r.status === 400, '400 before creating the note');
 const afterInvalidCover = await fetch(`${base}/api/notes?limit=1`).then((response) => response.json());
 must('Invalid cover does not create a note', { status: 200, body: afterInvalidCover }, (r) => r.body.count === page1.body.count, 'note count is unchanged');
+
+const vaultBytes = Uint8Array.from([0x03, 0xd9, 0xa2, 0x9a, 0x67, 0xfb, 0x4b, 0xb5, 1, 2, 3]);
+const vaultForm = new FormData();
+vaultForm.set('file', new Blob([vaultBytes], { type: 'application/octet-stream' }), 'Smoke vault.kdbx');
+const invalidVaultUpload = await fetch(`${base}/api/vaults`, {
+	method: 'POST',
+	headers: { origin: base },
+	body: (() => { const form = new FormData(); form.set('file', new Blob(['not KDBX']), 'invalid.kdbx'); return form; })()
+});
+results.push(['POST /api/vaults invalid signature', { status: invalidVaultUpload.status }]);
+must('POST /api/vaults invalid signature', { status: invalidVaultUpload.status }, (r) => r.status === 400, 'reject non-KDBX file');
+const vaultUpload = await fetch(`${base}/api/vaults`, { method: 'POST', headers: { origin: base }, body: vaultForm });
+const vaultUploadBody = await vaultUpload.json();
+results.push(['POST /api/vaults', { status: vaultUpload.status, name: vaultUploadBody.vault?.name }]);
+must('POST /api/vaults', { status: vaultUpload.status, name: vaultUploadBody.vault?.name }, (r) => r.status === 201 && r.name === 'Smoke vault', 'store encrypted file in current journal');
+const vaultId = vaultUploadBody.vault.id;
+const vaultListResponse = await fetch(`${base}/api/vaults`);
+const vaultList = await vaultListResponse.json();
+results.push(['GET /api/vaults', { status: vaultListResponse.status, found: vaultList.vaults?.some((item) => item.id === vaultId) }]);
+must('GET /api/vaults', { status: vaultListResponse.status, found: vaultList.vaults?.some((item) => item.id === vaultId) }, (r) => r.status === 200 && r.found, 'list the stored vault for the loaded journal');
+const vaultRead = await fetch(`${base}/api/vaults/${vaultId}`);
+const vaultReadBytes = new Uint8Array(await vaultRead.arrayBuffer());
+results.push(['GET /api/vaults/[id]', { status: vaultRead.status, sameBytes: Buffer.from(vaultReadBytes).equals(Buffer.from(vaultBytes)) }]);
+must('GET /api/vaults/[id]', { status: vaultRead.status, sameBytes: Buffer.from(vaultReadBytes).equals(Buffer.from(vaultBytes)) }, (r) => r.status === 200 && r.sameBytes, 'read identical KDBX bytes without caching');
+const replacementBytes = Uint8Array.from([...vaultBytes, 4]);
+const replaceForm = new FormData();
+replaceForm.set('file', new Blob([replacementBytes]), 'replacement.kdbx');
+const vaultReplace = await fetch(`${base}/api/vaults/${vaultId}`, { method: 'PUT', headers: { origin: base }, body: replaceForm });
+results.push(['PUT /api/vaults/[id]', { status: vaultReplace.status }]);
+must('PUT /api/vaults/[id]', { status: vaultReplace.status }, (r) => r.status === 200, 'replace stored KDBX bytes');
+const vaultDelete = await fetch(`${base}/api/vaults/${vaultId}`, { method: 'DELETE' });
+results.push(['DELETE /api/vaults/[id]', { status: vaultDelete.status }]);
+must('DELETE /api/vaults/[id]', { status: vaultDelete.status }, (r) => r.status === 200, 'remove stored KDBX file');
+const deletedVault = await fetch(`${base}/api/vaults/${vaultId}`);
+results.push(['GET removed /api/vaults/[id]', { status: deletedVault.status }]);
+must('GET removed /api/vaults/[id]', { status: deletedVault.status }, (r) => r.status === 404, 'removed vault cannot be read');
+
 const created = await api(
 	'POST /api/notes',
 	'/api/notes',

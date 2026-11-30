@@ -7,6 +7,7 @@
 		confirmLabel?: string;
 		cancelLabel?: string;
 		confirmTone?: 'danger' | 'success' | 'default';
+		topmost?: boolean;
 		onConfirm: () => void;
 		onCancel: () => void;
 	};
@@ -16,6 +17,7 @@
 		confirmLabel = 'Delete',
 		cancelLabel = 'Cancel',
 		confirmTone = 'danger',
+		topmost = false,
 		onConfirm,
 		onCancel
 	}: Props = $props();
@@ -30,7 +32,7 @@
 </script>
 
 <div
-	class="fixed inset-0 z-50 grid place-items-center bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4"
+	class="fixed inset-0 {topmost ? 'z-[80]' : 'z-50'} grid place-items-center bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4"
 	role="dialog"
 	aria-modal="true"
 	aria-labelledby="confirm-title"
