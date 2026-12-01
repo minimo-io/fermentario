@@ -49,9 +49,9 @@ sizing. Consult this before changing any of them.
   card with a centered quote icon and `text-lg`/`sm:text-xl` text. Type `[[`
   to pick a note or principle; the `[[id]]` token renders as the shared link
   pill, with the label resolved live. It renders only when the text is not
-  empty and carries no dismiss or collapse control, because the point is to
-  keep it visible. It never appears on the public pages or in the bare EPUB
-  reader.
+  empty. A Slogan toggle collapses the card; remember that choice in
+  `localStorage` (`ferm:slogan-collapsed`). It never appears on the public
+  pages or in the bare EPUB reader.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
    `/admin/principles`, `/admin/influences`, `/admin/stocks`,

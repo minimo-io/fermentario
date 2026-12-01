@@ -28,6 +28,7 @@
 	import { search } from '$lib/search.svelte';
 	import { renderPlainLinks } from '$lib/note-links';
 	import SectionBar from '$lib/components/SectionBar.svelte';
+	import CollapsibleSection from '$lib/components/CollapsibleSection.svelte';
 	import HoldingsCarousel from '$lib/components/HoldingsCarousel.svelte';
 	import MarketCard from '$lib/components/MarketCard.svelte';
 	import TradingStrip from '$lib/components/TradingStrip.svelte';
@@ -787,12 +788,15 @@ async function saveMotto(value: string): Promise<void> {
 		</header>
 
 		{#if adminConfig.motto}
-			<section
-				class="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
-				aria-label="Reminder"
-			>
-				<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl"><Quote class="mr-1.5 inline-block h-4 w-4 -translate-y-px text-amber-500" aria-hidden="true" />{@html renderPlainLinks(adminConfig.motto, adminConfig.links)}</p>
-			</section>
+			<CollapsibleSection label="Slogan" storageKey="ferm:slogan-collapsed">
+				{#snippet icon()}<Quote class="h-3.5 w-3.5" aria-hidden="true" />{/snippet}
+				<section
+					class="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
+					aria-label="Reminder"
+				>
+					<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderPlainLinks(adminConfig.motto, adminConfig.links)}</p>
+				</section>
+			</CollapsibleSection>
 		{/if}
 
 		{#if showMarket}

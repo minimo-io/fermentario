@@ -1,5 +1,11 @@
 # Lessons Learned
 
+## Session: Collapse the admin slogan
+- Reuse `CollapsibleSection` so the slogan follows the shared `slide` timing,
+  chevron motion and localStorage persistence pattern.
+- Keep it expanded by default; a saved collapsed preference applies only in
+  that browser.
+
 ## Session: Show the latest note in the mini-app picker
 - Determine “latest” by `updated_at`, not by creation order, so editing an old
   note makes it the direct-open target.
