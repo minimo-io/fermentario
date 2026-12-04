@@ -6,6 +6,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import TaskEditModal from '$lib/components/TaskEditModal.svelte';
+	import TaskText from '$lib/components/TaskText.svelte';
 	import TagChip from '$lib/components/TagChip.svelte';
 	import Kbd from '$lib/components/Kbd.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -667,7 +668,12 @@
 							class="sm:mt-0 grid h-5 w-5 shrink-0 place-items-center rounded-full border {item.done ? 'border-stone-900 dark:border-stone-700 bg-stone-900 dark:bg-stone-700 text-white' : 'border-stone-300 dark:border-stone-700 text-transparent'}"
 							onclick={() => requestDone(item)}
 						><span class="text-[11px] leading-none">✓</span></button>
-						<button type="button" class="min-w-0 flex-1 text-left whitespace-pre-wrap text-[15px] text-stone-800 dark:text-stone-200" onclick={() => { if (suppressClick) { suppressClick = false; return; } if (!dragId) void goto(`/admin/todo/${item.id}`); }}>{item.content}</button>
+						<TaskText
+							content={item.content}
+							links={item.linkedNotes}
+							class="min-w-0 flex-1 text-[15px] text-stone-800 dark:text-stone-200"
+							onOpen={() => { if (suppressClick) { suppressClick = false; return; } if (!dragId) void goto(`/admin/todo/${item.id}`); }}
+						/>
 							<!-- sm+: pills share the title line, right-aligned before the ⋮ -->
 							<div class="hidden min-w-0 shrink flex-wrap items-center justify-end gap-1 sm:flex">
 								{#if item.inProgress}
@@ -780,7 +786,12 @@
 								class="sm:mt-0 grid h-5 w-5 shrink-0 place-items-center rounded-full border {item.done ? 'border-stone-900 dark:border-stone-700 bg-stone-900 dark:bg-stone-700 text-white' : 'border-stone-300 dark:border-stone-700 text-transparent'}"
 								onclick={() => requestDone(item)}
 							><span class="text-[11px] leading-none">✓</span></button>
-							<button type="button" class="min-w-0 flex-1 text-left whitespace-pre-wrap text-[15px] {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}" onclick={() => void goto(`/admin/todo/${item.id}`)}>{item.content}</button>
+							<TaskText
+								content={item.content}
+								links={item.linkedNotes}
+								class="min-w-0 flex-1 text-[15px] {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}"
+								onOpen={() => void goto(`/admin/todo/${item.id}`)}
+							/>
 							<!-- sm+: group, status and tags share the title line, right-aligned before the ⋮ -->
 							<div class="hidden min-w-0 shrink flex-wrap items-center justify-end gap-1 sm:flex">
 								<span class="shrink-0 rounded-full bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[11px] text-stone-500 dark:text-stone-400">{item.groupName}</span>
@@ -849,7 +860,12 @@
 										class="sm:mt-0 grid h-5 w-5 shrink-0 place-items-center rounded-full border border-stone-900 dark:border-stone-700 bg-stone-900 dark:bg-stone-700 text-white"
 										onclick={() => void toggleItem(item)}
 									><span class="text-[11px] leading-none">✓</span></button>
-									<button type="button" class="min-w-0 flex-1 text-left whitespace-pre-wrap text-[15px] text-stone-400 dark:text-stone-500 line-through" onclick={() => void goto(`/admin/todo/${item.id}`)}>{item.content}</button>
+									<TaskText
+										content={item.content}
+										links={item.linkedNotes}
+										class="min-w-0 flex-1 text-[15px] text-stone-400 dark:text-stone-500 line-through"
+										onOpen={() => void goto(`/admin/todo/${item.id}`)}
+									/>
 									<button type="button" aria-label="Item actions" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300" onclick={() => (menuItem = item)}><EllipsisVertical class="h-4 w-4" /></button>
 								</div>
 								{#if item.done_at}

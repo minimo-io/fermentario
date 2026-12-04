@@ -9,6 +9,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import EntityTitle from '$lib/components/EntityTitle.svelte';
 	import TaskEditModal from '$lib/components/TaskEditModal.svelte';
+	import TaskText from '$lib/components/TaskText.svelte';
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import { tagColors } from '$lib/tag-colors.svelte';
 	import { contentWidthClass } from '$lib/display';
@@ -172,7 +173,11 @@
 					onclick={requestDone}
 				><span class="text-[11px] leading-none">✓</span></button>
 				<div class="min-w-0 flex-1">
-					<p class="whitespace-pre-wrap text-[15px] font-semibold leading-snug {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}">{item.content}</p>
+					<TaskText
+						content={item.content}
+						links={item.linkedNotes}
+						class="text-[15px] font-semibold leading-snug {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}"
+					/>
 					{#if item.inProgress}
 						<span class="mt-1.5 inline-block rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 					{/if}

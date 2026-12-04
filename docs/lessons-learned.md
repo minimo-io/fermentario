@@ -1,5 +1,14 @@
 # Lessons Learned
 
+## Session: Render links in task text
+- Render task text through one component (`TaskText.svelte`) so lists, the task
+  page, tag pages and the Done list cannot drift.
+- A clickable title that must contain links cannot be a `<button>`: nested
+  anchors are invalid HTML and the browser drops the link. Use a `role="link"`
+  region and ignore the row click when the event target is an anchor.
+- Keep the shared `.note-markdown` link styles in `app.css`; task routes do not
+  mount `NoteBody`, so its scoped style was not there to style the pills.
+
 ## Session: Collapse the admin slogan
 - Reuse `CollapsibleSection` so the slogan follows the shared `slide` timing,
   chevron motion and localStorage persistence pattern.

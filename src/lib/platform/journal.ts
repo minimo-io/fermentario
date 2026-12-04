@@ -305,6 +305,7 @@ export interface TodoItem {
 	video: string;
 	photoId?: string | null;
 	tags: string[];
+	linkedNotes?: LinkRef[];
 }
 
 export interface Principle {
@@ -956,6 +957,16 @@ export function createJournal(db: SqlDb) {
 		const wanted = new Map<string, string[]>();
 		for (const r of rows) {
 			const ids = noteLinkIds(r.content).filter((id) => id !== r.id);
+			if (ids.length > 0) wanted.set(r.id, ids);
+		}
+		return resolveLinks(wanted);
+	}
+
+	function linksByItem(rows: { id: string; content: string }[]): Map<string, LinkRef[]> {
+		if (rows.length === 0) return new Map();
+		const wanted = new Map<string, string[]>();
+		for (const r of rows) {
+			const ids = noteLinkIds(r.content);
 			if (ids.length > 0) wanted.set(r.id, ids);
 		}
 		return resolveLinks(wanted);
@@ -1781,7 +1792,12 @@ export function createJournal(db: SqlDb) {
 		comment_count: number;
 	}
 
-	const rowToTodoItem = (r: TodoItemRow, tags: string[] = [], photoId: string | null = null): TodoItem => ({
+	const rowToTodoItem = (
+		r: TodoItemRow,
+		tags: string[] = [],
+		photoId: string | null = null,
+		links: LinkRef[] = []
+	): TodoItem => ({
 		id: r.id,
 		group_id: r.group_id,
 		content: r.content,
@@ -1795,7 +1811,8 @@ export function createJournal(db: SqlDb) {
 		subgroup: r.subgroup ?? '',
 		video: r.video ?? '',
 		photoId,
-		tags
+		tags,
+		linkedNotes: links
 	});
 
 	/** Photo id per item, one query for a whole list. */
@@ -1820,7 +1837,10 @@ export function createJournal(db: SqlDb) {
 			.all(groupId) as unknown as TodoItemRow[];
 		const tags = tagsByItem(rows);
 		const photos = photoIdsByItem(rows);
-		return rows.map((r) => rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null));
+		const links = linksByItem(rows);
+		return rows.map((r) =>
+			rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null, links.get(r.id) ?? [])
+		);
 	}
 
 	function getTodoItem(id: string): TodoItem | null {
@@ -1829,7 +1849,8 @@ export function createJournal(db: SqlDb) {
 		return rowToTodoItem(
 			r,
 			tagsByItem([r]).get(r.id) ?? [],
-			photoIdsByItem([r]).get(r.id) ?? null
+			photoIdsByItem([r]).get(r.id) ?? null,
+			linksByItem([r]).get(r.id) ?? []
 		);
 	}
 
@@ -1889,7 +1910,7 @@ export function createJournal(db: SqlDb) {
 		db.prepare(
 			'INSERT INTO todo_items (id, group_id, content, done, done_at, in_progress, subgroup, video, position, created_at, updated_at) VALUES (?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)'
 		).run(id, groupId, clean, subgroup, video, max.m + 1, createdAt, createdAt);
-		return { id, group_id: groupId, content: clean, done: false, done_at: 0, inProgress: false, position: max.m + 1, created_at: createdAt, updated_at: createdAt, commentCount: 0, subgroup, video, photoId: null, tags: [] };
+		return getTodoItem(id);
 	}
 
 	/** Edit text and/or checked state. `updated_at` always moves past
@@ -1944,7 +1965,10 @@ export function createJournal(db: SqlDb) {
 			.all(clean) as unknown as TodoItemRow[];
 		const tags = tagsByItem(rows);
 		const photos = photoIdsByItem(rows);
-		return rows.map((r) => rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null));
+		const links = linksByItem(rows);
+		return rows.map((r) =>
+			rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null, links.get(r.id) ?? [])
+		);
 	}
 
 	/** Every in-progress item across groups, with its group name attached. */
@@ -1959,8 +1983,9 @@ export function createJournal(db: SqlDb) {
 			.all() as unknown as (TodoItemRow & { group_name: string })[];
 		const tags = tagsByItem(rows);
 		const photos = photoIdsByItem(rows);
+		const links = linksByItem(rows);
 		return rows.map((r) => ({
-			...rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null),
+			...rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null, links.get(r.id) ?? []),
 			groupName: r.group_name
 		}));
 	}
@@ -1983,8 +2008,9 @@ export function createJournal(db: SqlDb) {
 		const page = hasMore ? rows.slice(0, safeLimit) : rows;
 		const tags = tagsByItem(page);
 		const photos = photoIdsByItem(page);
+		const links = linksByItem(page);
 		const items = page.map((r) => ({
-			...rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null),
+			...rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null, links.get(r.id) ?? []),
 			groupName: r.group_name
 		}));
 		const last = page[page.length - 1];

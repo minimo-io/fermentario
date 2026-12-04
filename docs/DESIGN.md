@@ -709,6 +709,13 @@ off venue shows a Watch badge and one `Enable` button. The
   principles always open at `/admin/principles/<id>` (no public page). Principle surfaces stay markdown-free: pills
   render through a links-only pass, and tapping a card-embedded pill never
   folds the note or opens the edit dialog.
+- **Task links**: task text stays plain (no Markdown) and renders through the
+  same links-only pass as principles — bare URLs and `[[uuid]]` pills, never
+  headings or tables. `TaskText.svelte` owns that rendering for the list rows,
+  the task page, the tag page, the in-progress panel and the Done list. The
+  text area is a `role="link"` region that opens the task, except when the
+  click lands on an anchor: an `<a>` inside a `<button>` is invalid HTML and
+  would swallow the link. Tasks resolve `linkedNotes` at read time, like notes.
 - **Holdings add/edit** opens in a global modal (same overlay standard as the
   comment modal), so the carousel cards never resize around a form. The modal
   owns its draft, validation and saving; the carousel only opens it with an

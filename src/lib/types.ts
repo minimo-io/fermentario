@@ -205,6 +205,8 @@ export interface TodoItem {
 	created_at: number;
 	updated_at: number;
 	tags: string[];
+	/** Entries referenced by `[[uuid]]` in the task text. */
+	linkedNotes?: LinkRef[];
 }
 
 export interface Principle {

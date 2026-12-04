@@ -12,6 +12,7 @@
 	import { tagColors } from '$lib/tag-colors.svelte';
 	import TagColorModal from '$lib/components/TagColorModal.svelte';
 	import TagChip from '$lib/components/TagChip.svelte';
+	import TaskText from '$lib/components/TaskText.svelte';
 	import { contentWidthClass } from '$lib/display';
 	import { dayLocale } from '$lib/dates';
 	import { formatDuration } from '$lib/time-tracker.svelte';
@@ -324,15 +325,20 @@
 									class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border {item.done ? 'border-stone-900 dark:border-stone-700 bg-stone-900 dark:bg-stone-700 text-white' : 'border-stone-300 dark:border-stone-700 text-transparent'}"
 									onclick={() => void toggleTodo(item)}
 								><span class="text-[11px] leading-none">✓</span></button>
-								<span class="min-w-0 flex-1">
-									<button type="button" class="block w-full text-left whitespace-pre-wrap text-[15px] {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}" onclick={() => void goto(`/admin/todo/${item.id}`)}>{item.content}</button>
+								<div class="min-w-0 flex-1">
+									<TaskText
+										content={item.content}
+										links={item.linkedNotes}
+										class="block w-full text-[15px] {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}"
+										onOpen={() => void goto(`/admin/todo/${item.id}`)}
+									/>
 									{#if item.inProgress}
 										<span class="mt-1 inline-block rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 									{/if}
 									{#if (item.commentCount ?? 0) > 0}
 										<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-stone-200 dark:bg-stone-700 px-2 py-0.5 text-[11px] tabular-nums text-stone-600 dark:text-stone-300"><MessageCircle class="h-3 w-3" /> {item.commentCount}</span>
 									{/if}
-								</span>
+								</div>
 							</li>
 						{/each}
 					</ul>

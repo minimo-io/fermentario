@@ -143,15 +143,6 @@
 		border-collapse: collapse;
 		white-space: normal;
 	}
-	:global(.note-markdown .note-content-link) {
-		color: #0369a1;
-		text-decoration: underline;
-		text-decoration-color: currentColor;
-		text-underline-offset: 2px;
-		cursor: pointer;
-	}
-	:global(.dark .note-markdown .note-content-link) { color: #38bdf8; }
-	:global(.note-markdown .note-content-link:hover) { text-decoration-thickness: 2px; }
 	:global(.note-markdown th),
 	:global(.note-markdown td) {
 		border: 1px solid #d6d3d1;
@@ -160,14 +151,6 @@
 	}
 	:global(.dark .note-markdown th),
 	:global(.dark .note-markdown td) { border-color: #44403c; }
-	:global(.note-markdown .wiki-link) {
-		border-radius: 9999px;
-		background: rgb(120 113 108 / 18%);
-		padding: 0.05em 0.55em;
-		font-size: 0.82em;
-		font-weight: 600;
-	}
-	:global(.note-markdown .wiki-link:hover) { background: rgb(120 113 108 / 30%); }
 	:global(.note-markdown img) { max-width: 100%; height: auto; border-radius: 0.5rem; }
 	:global(.note-markdown .contains-task-list) { list-style: none; padding-left: 0; }
 	:global(.note-markdown .task-list-item-checkbox) { margin-right: 0.45em; }

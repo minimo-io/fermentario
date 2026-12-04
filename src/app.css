@@ -53,6 +53,33 @@ body {
 	}
 }
 
+/* Rendered-text links live here, not in a component's scoped style: note
+   bodies and task text share these classes, and the task routes do not mount
+   the note body. */
+.note-markdown .note-content-link {
+	color: #0369a1;
+	text-decoration: underline;
+	text-decoration-color: currentColor;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.dark .note-markdown .note-content-link {
+	color: #38bdf8;
+}
+.note-markdown .note-content-link:hover {
+	text-decoration-thickness: 2px;
+}
+.note-markdown .wiki-link {
+	border-radius: 9999px;
+	background: rgb(120 113 108 / 18%);
+	padding: 0.05em 0.55em;
+	font-size: 0.82em;
+	font-weight: 600;
+}
+.note-markdown .wiki-link:hover {
+	background: rgb(120 113 108 / 30%);
+}
+
 /* Pure-CSS feature detection: engines without backdrop blur get no blur and
    a more opaque scrim, so dialog text keeps its contrast. Tailwind already
    emits alpha-color fallbacks for `color-mix()`; this covers the one visual
