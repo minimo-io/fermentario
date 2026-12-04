@@ -843,6 +843,7 @@
 			"group": {
 				"id": "<runtime>",
 				"name": "Restore group",
+				"slug": "restore-group",
 				"position": 0,
 				"created_at": "<runtime>"
 			}
@@ -4394,6 +4395,7 @@
 				{
 					"id": "<runtime>",
 					"name": "Restore group",
+					"slug": "restore-group",
 					"position": 0,
 					"created_at": "<runtime>"
 				}

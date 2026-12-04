@@ -1,5 +1,21 @@
 # Lessons Learned
 
+## Session: Route every To-Do list
+- The browser Back button restores only what is in the URL. A list selected by
+  component state (`activeGroup`, `progressView`) is invisible to history, so
+  Back from a task landed on the default view. Put the list in the route.
+- Moving the task page to `/admin/todo/task/[id]` is what frees
+  `/admin/todo/[slug]` for groups. A `[slug]` load also catches the old
+  `/admin/todo/<task-id>` links and 307s them to the new task route.
+- `/admin/todo` needs a server load, not a universal one: only a server load
+  can read the `todo-list` cookie and redirect before the shell renders.
+- Group slugs must be stored, not derived from the current name, or a rename
+  breaks every saved link. Backfill them in a migration and treat `progress`
+  and `task` as reserved.
+- Restore copies rows with an explicit column list. Every new column must be
+  added there too; for slugs, copy a per-row placeholder (`legacy:<id>`), then
+  backfill, because a constant `''` collides with the unique slug index.
+
 ## Session: Render links in task text
 - Render task text through one component (`TaskText.svelte`) so lists, the task
   page, tag pages and the Done list cannot drift.

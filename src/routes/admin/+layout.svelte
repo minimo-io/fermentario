@@ -53,7 +53,9 @@ import { speakText, type SpeechLang } from '$lib/speech';
 		'/admin/businesses/cubiq'
 	]);
 	const showMarket = $derived(
-		MARKET_SECTIONS.has(page.url.pathname) || page.url.pathname.startsWith('/admin/businesses/trading')
+		MARKET_SECTIONS.has(page.url.pathname) ||
+			/^\/admin\/todo\/[^/]+\/?$/.test(page.url.pathname) ||
+			page.url.pathname.startsWith('/admin/businesses/trading')
 	);
 
 	let heatmapLoading = $derived(navigating.to?.url.pathname === '/admin/heatmap');
@@ -105,7 +107,8 @@ async function saveMotto(value: string): Promise<void> {
 	 *  the admin shell above them. EPUB readers also use the full viewport. */
 	const barePage = $derived(
 		page.url.pathname.startsWith('/admin/book/') ||
-			/^\/admin\/(?:notes|todo|principles)\/[^/]+(?:\/edit)?\/?$/.test(page.url.pathname)
+			/^\/admin\/(?:notes|principles)\/[^/]+(?:\/edit)?\/?$/.test(page.url.pathname) ||
+			/^\/admin\/todo\/task\/[^/]+\/?$/.test(page.url.pathname)
 	);
 
 	/** The URL is the section: no view state, no sessionStorage to restore.

@@ -2,6 +2,7 @@ import type { SqlDb } from './sqlite.ts';
 import { SCHEMA } from './journal.ts';
 import { splitTimeEntryHashtags } from '../hashtags.ts';
 import { SLOGAN } from '../brand.ts';
+import { uniqueSlug } from '../slug.ts';
 
 /**
  * Ordered schema migrations for every journal database.
@@ -1020,6 +1021,26 @@ const noteMonospace: Migration = {
 	}
 };
 
+/** Give every To-Do group a stable URL slug, backfilled from its name. */
+const todoGroupSlugs: Migration = {
+	version: 47,
+	name: 'todo-group-slugs',
+	up(db) {
+		addColumn(db, 'todo_groups', 'slug', "TEXT NOT NULL DEFAULT ''");
+		const rows = db
+			.prepare('SELECT id, name FROM todo_groups ORDER BY position ASC, created_at ASC, id ASC')
+			.all() as { id: string; name: string }[];
+		const taken = new Set<string>();
+		const upd = db.prepare('UPDATE todo_groups SET slug = ? WHERE id = ?');
+		for (const row of rows) {
+			const slug = uniqueSlug(row.name, taken);
+			taken.add(slug);
+			upd.run(slug, row.id);
+		}
+		db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_todo_groups_slug ON todo_groups(slug)');
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1066,7 +1087,8 @@ export const MIGRATIONS: Migration[] = [
 	adminConfig,
 	removeQuickNote,
 	removeAiData,
-	noteMonospace
+	noteMonospace,
+	todoGroupSlugs
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

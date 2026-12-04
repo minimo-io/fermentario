@@ -185,6 +185,8 @@ export interface HoldingsSummary {
 export interface TodoGroup {
 	id: string;
 	name: string;
+	/** Stable URL segment; it never changes when the group is renamed. */
+	slug: string;
 	position: number;
 	created_at: number;
 }

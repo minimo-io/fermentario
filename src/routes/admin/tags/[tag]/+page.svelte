@@ -330,7 +330,7 @@
 										content={item.content}
 										links={item.linkedNotes}
 										class="block w-full text-[15px] {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}"
-										onOpen={() => void goto(`/admin/todo/${item.id}`)}
+										onOpen={() => void goto(`/admin/todo/task/${item.id}`)}
 									/>
 									{#if item.inProgress}
 										<span class="mt-1 inline-block rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>

@@ -22,13 +22,26 @@
 	import { loading } from '$lib/loading.svelte';
 	import { tagColors } from '$lib/tag-colors.svelte';
 
-	type Props = { onError: (msg: string) => void; lang?: string; widthClass?: string };
-	let { onError, lang = 'en', widthClass = 'max-w-2xl' }: Props = $props();
+	type Props = {
+		onError: (msg: string) => void;
+		lang?: string;
+		widthClass?: string;
+		/** Group slug from the route. Null on the In-progress route. */
+		slug?: string | null;
+		progress?: boolean;
+	};
+	let {
+		onError,
+		lang = 'en',
+		widthClass = 'max-w-2xl',
+		slug = null,
+		progress = false
+	}: Props = $props();
 
 	const locale = $derived(lang === 'es' ? 'es-ES' : lang === 'pt' ? 'pt-PT' : 'en-US');
 
 	let groups = $state<TodoGroup[]>([]);
-	let activeGroup = $state<string | null>(null);
+	const activeGroup = $derived(slug ? (groups.find((g) => g.slug === slug)?.id ?? null) : null);
 	let items = $state<TodoItem[]>([]);
 	let newGroup = $state('');
 	let addingGroup = $state(false);
@@ -52,7 +65,7 @@
 	const ungrouped = $derived(openItems.filter((x) => !x.subgroup));
 	const subgroupNames = $derived([...new Set(openItems.map((x) => x.subgroup).filter(Boolean))]);
 	let collapsed = $state<Record<string, boolean>>({});
-	let progressView = $state(true);
+	const progressView = $derived(progress);
 	let progressItems = $state<TodoProgressItem[]>([]);
 	let menuGroup = $state<TodoGroup | null>(null);
 	let menuItem = $state<TodoItem | null>(null);
@@ -159,14 +172,10 @@
 		}
 	}
 
-	async function loadGroups(select?: string) {
+	async function loadGroups() {
 		try {
 			const d = await (await loading.track(fetch('/api/todo/groups'))).json();
 			groups = Array.isArray(d.groups) ? d.groups : [];
-			const want = select ?? activeGroup;
-			activeGroup = groups.some((g) => g.id === want) ? want : (groups[0]?.id ?? null);
-			if (activeGroup) await loadItems(activeGroup);
-			else items = [];
 			await loadProgress();
 		} catch {
 			onError('Failed to load to-do groups.');
@@ -183,14 +192,11 @@
 	}
 
 	function openProgress() {
-		progressView = true;
-		void loadProgress();
+		void goto('/admin/todo/progress');
 	}
 
-	function openGroup(id: string) {
-		progressView = false;
-		activeGroup = id;
-		void loadItems(id);
+	function openGroup(slug: string) {
+		void goto(`/admin/todo/${slug}`);
 	}
 
 	async function loadItems(groupId: string) {
@@ -214,7 +220,9 @@
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to add group.');
 			newGroup = '';
 			addingGroup = false;
-			await loadGroups(d.group.id);
+			await loadGroups();
+			const created = d.group as TodoGroup | undefined;
+			if (created) void goto(`/admin/todo/${created.slug}`);
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to add group.');
 		}
@@ -245,7 +253,12 @@
 			const res = await loading.track(fetch(`/api/todo/groups/${g.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete group.');
 			confirmingGroup = null;
+			const wasActive = activeGroup === g.id;
 			await loadGroups();
+			if (wasActive) {
+				const next = groups[0];
+				void goto(next ? `/admin/todo/${next.slug}` : '/admin/todo/progress');
+			}
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to delete group.');
 		}
@@ -602,6 +615,21 @@
 		void tagColors.load();
 	});
 
+	// The route owns the list: changing groups is navigation, not local state.
+	$effect(() => {
+		const id = activeGroup;
+		if (id) void loadItems(id);
+		else items = [];
+	});
+
+	// Remember the list for `/admin/todo`, which has no list of its own.
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const value = progress ? 'progress' : slug;
+		if (!value) return;
+		document.cookie = `todo-list=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
+	});
+
 	$effect(() => {
 		if (addingGroup && groupField) groupField.focus();
 	});
@@ -672,7 +700,7 @@
 							content={item.content}
 							links={item.linkedNotes}
 							class="min-w-0 flex-1 text-[15px] text-stone-800 dark:text-stone-200"
-							onOpen={() => { if (suppressClick) { suppressClick = false; return; } if (!dragId) void goto(`/admin/todo/${item.id}`); }}
+							onOpen={() => { if (suppressClick) { suppressClick = false; return; } if (!dragId) void goto(`/admin/todo/task/${item.id}`); }}
 						/>
 							<!-- sm+: pills share the title line, right-aligned before the ⋮ -->
 							<div class="hidden min-w-0 shrink flex-wrap items-center justify-end gap-1 sm:flex">
@@ -764,7 +792,7 @@
 						}
 					}}
 				><GripVertical class="h-3.5 w-3.5" /></span>
-				<button type="button" onclick={() => { if (suppressClick) { suppressClick = false; return; } openGroup(g.id); }}>{g.name}</button>
+				<button type="button" onclick={() => { if (suppressClick) { suppressClick = false; return; } openGroup(g.slug); }}>{g.name}</button>
 				<button type="button" aria-label="Group actions" class="opacity-60 hover:opacity-100" onclick={() => (menuGroup = g)}><EllipsisVertical class="h-3.5 w-3.5" /></button>
 			</span>
 		{/each}
@@ -790,7 +818,7 @@
 								content={item.content}
 								links={item.linkedNotes}
 								class="min-w-0 flex-1 text-[15px] {item.done ? 'text-stone-400 dark:text-stone-500 line-through' : 'text-stone-800 dark:text-stone-200'}"
-								onOpen={() => void goto(`/admin/todo/${item.id}`)}
+								onOpen={() => void goto(`/admin/todo/task/${item.id}`)}
 							/>
 							<!-- sm+: group, status and tags share the title line, right-aligned before the ⋮ -->
 							<div class="hidden min-w-0 shrink flex-wrap items-center justify-end gap-1 sm:flex">
@@ -864,7 +892,7 @@
 										content={item.content}
 										links={item.linkedNotes}
 										class="min-w-0 flex-1 text-[15px] text-stone-400 dark:text-stone-500 line-through"
-										onOpen={() => void goto(`/admin/todo/${item.id}`)}
+										onOpen={() => void goto(`/admin/todo/task/${item.id}`)}
 									/>
 									<button type="button" aria-label="Item actions" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300" onclick={() => (menuItem = item)}><EllipsisVertical class="h-4 w-4" /></button>
 								</div>
@@ -905,7 +933,7 @@
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void goto(`/admin/todo/${item.id}`); }}
+					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void goto(`/admin/todo/task/${item.id}`); }}
 				>Open details</button>
 				<button
 					type="button"
@@ -948,7 +976,7 @@
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) void goto(`/admin/todo/${item.id}`); }}
+					onclick={() => { const item = menuItem; menuItem = null; if (item) void goto(`/admin/todo/task/${item.id}`); }}
 				>Open details</button>
 				<button
 					type="button"

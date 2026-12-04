@@ -319,7 +319,7 @@ sizing. Consult this before changing any of them.
   first-line alignment, on desktop every element shares the ⋮ button's vertical
   centre. Right-align by flex (`ml-auto`), never `position: absolute` — an
   absolute pill overlays the open thread's Add form. Clicking a task title
-  opens `/admin/todo/[id]`; it never opens the editor. Edit lives in the row `⋮`
+  opens `/admin/todo/task/[id]`; it never opens the editor. Edit lives in the row `⋮`
   menu and as a text button on the task page, and both use the same
   `TaskEditModal` (text, video URL, and the group selector when more than one
   group exists). Detail pages link back with browser history, falling back
@@ -597,6 +597,15 @@ off venue shows a Watch badge and one `Enable` button. The
   group pill share ONE line at every width. The row is a horizontal carousel
   (`overflow-x-auto no-scrollbar snap-x`) and never wraps on desktop; extra
   groups scroll sideways.
+- **To-Do routes**: every list is a URL, so the browser Back button and a
+  bookmark restore the list you were reading. `/admin/todo/<slug>` is one
+  group, `/admin/todo/progress` is the in-progress view, and
+  `/admin/todo/task/<id>` is the task page. `/admin/todo` has no list of its
+  own: it redirects to the last one visited (a `todo-list` cookie), then to
+  the first group, then to In progress. Group slugs are stable and never
+  change on rename; `progress` and `task` are reserved. A group click,
+  the in-progress pill and creating a group are navigations, never local
+  view state, and a deleted active group moves to the next list.
 - **Comment count pills**: zero comments uses `bg-stone-100 dark:bg-stone-800`
   with muted text. A count above zero uses one darker step,
   `bg-stone-200 dark:bg-stone-700`, with darker text. The difference is subtle
@@ -607,7 +616,7 @@ off venue shows a Watch badge and one `Enable` button. The
   Add button below the textarea right-aligned like every form dialog) and
   closes itself after the comment is stored — it never shows a thread and never deletes.
   The comment list lives ONLY on the single item page
-  (`/admin/todo/[id]`, `/notes/[id]` public, `/admin/notes/[id]` private, `/admin/principles/[id]`): rows with date and four
+  (`/admin/todo/task/[id]`, `/notes/[id]` public, `/admin/notes/[id]` private, `/admin/principles/[id]`): rows with date and four
   actions — copy, pin, edit and a confirmed `×` delete (danger
   `ConfirmDialog`, `aria-label="Delete comment"`) — plus an "Add comment"
   button that opens the same modal. Edit reuses `CommentModal` with the

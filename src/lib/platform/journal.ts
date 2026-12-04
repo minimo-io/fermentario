@@ -4,6 +4,7 @@ import type { SqlDb, SqlValue } from './sqlite';
 import { splitHashtags } from '../hashtags.ts';
 import { SLOGAN } from '../brand.ts';
 import { sanitizeMotto } from '../motto.ts';
+import { uniqueSlug } from '../slug.ts';
 
 /**
  * Every query the app makes, written once against the `SqlDb` interface.
@@ -35,6 +36,7 @@ export const SCHEMA = `
 	CREATE TABLE IF NOT EXISTS todo_groups (
 		id         TEXT PRIMARY KEY,
 		name       TEXT NOT NULL,
+		slug       TEXT NOT NULL DEFAULT '',
 		position   INTEGER NOT NULL DEFAULT 0,
 		created_at INTEGER NOT NULL
 	);
@@ -286,6 +288,8 @@ export interface TimeTrackerStats {
 export interface TodoGroup {
 	id: string;
 	name: string;
+	/** Stable URL segment; never changes on rename. */
+	slug: string;
 	position: number;
 	created_at: number;
 }
@@ -1736,8 +1740,18 @@ export function createJournal(db: SqlDb) {
 		const now = Date.now();
 		const id = crypto.randomUUID();
 		const max = db.prepare('SELECT COALESCE(MAX(position), -1) AS m FROM todo_groups').get() as { m: number };
-		db.prepare('INSERT INTO todo_groups (id, name, position, created_at) VALUES (?, ?, ?, ?)').run(id, clean, max.m + 1, now);
-		return { id, name: clean, position: max.m + 1, created_at: now };
+		const taken = (db.prepare('SELECT slug FROM todo_groups').all() as { slug: string }[]).map(
+			(r) => r.slug
+		);
+		const slug = uniqueSlug(clean, taken);
+		db.prepare('INSERT INTO todo_groups (id, name, slug, position, created_at) VALUES (?, ?, ?, ?, ?)').run(
+			id,
+			clean,
+			slug,
+			max.m + 1,
+			now
+		);
+		return { id, name: clean, slug, position: max.m + 1, created_at: now };
 	}
 
 	/** Persist a full group order. Unknown ids are ignored. */

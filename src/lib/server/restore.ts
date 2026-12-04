@@ -3,6 +3,7 @@ import { writeFile, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { LATEST_SCHEMA_VERSION } from '$lib/platform/migrations';
+import { uniqueSlug } from '$lib/slug';
 import type { SqlDb } from '$lib/platform/sqlite';
 import { DATA_DIR } from './journal-registry';
 
@@ -224,9 +225,14 @@ export function copyUploadIntoTarget(
 			);
 		}
 		if (hasTodo) {
+			// Old backups have no slug. A placeholder keeps the unique index
+			// happy during the copy; the backfill below turns it into a real one.
+			const slugExpr = columns('todo_groups').has('slug')
+				? "CASE WHEN slug = '' THEN 'legacy:' || id ELSE slug END"
+				: "'legacy:' || id";
 			statements.push(
-				`INSERT INTO todo_groups (id, name, position, created_at)
-					SELECT id, name, ${column('todo_groups', 'position', '0')}, created_at
+				`INSERT INTO todo_groups (id, name, slug, position, created_at)
+					SELECT id, name, ${slugExpr}, ${column('todo_groups', 'position', '0')}, created_at
 					FROM backup.todo_groups`,
 				`INSERT INTO todo_items (id, group_id, content, done, done_at, in_progress, subgroup, video, position, created_at, updated_at)
 					SELECT id, group_id, content, done,
@@ -519,6 +525,25 @@ export function copyUploadIntoTarget(
 		// Keep the invariant even when the backup was written by an older
 		// version that left done items in progress.
 		target.exec('UPDATE todo_items SET in_progress = 0 WHERE done = 1 AND in_progress = 1');
+		// Give groups from a pre-slug backup a stable URL segment.
+		const unslugs = target
+			.prepare("SELECT id, name FROM todo_groups WHERE slug LIKE 'legacy:%'")
+			.all() as { id: string; name: string }[];
+		if (unslugs.length > 0) {
+			const taken = new Set(
+				(
+					target
+						.prepare("SELECT slug FROM todo_groups WHERE slug NOT LIKE 'legacy:%'")
+						.all() as { slug: string }[]
+				).map((row) => row.slug)
+			);
+			const upd = target.prepare('UPDATE todo_groups SET slug = ? WHERE id = ?');
+			for (const row of unslugs) {
+				const slug = uniqueSlug(row.name, taken);
+				taken.add(slug);
+				upd.run(slug, row.id);
+			}
+		}
 
 		send({ phase: 'search' });
 		target.exec('INSERT INTO notes_fts (content, note_id) SELECT content, id FROM notes');

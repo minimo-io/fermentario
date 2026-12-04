@@ -1,9 +1,4 @@
 <script lang="ts">
-	import TodoTab from '$lib/components/TodoTab.svelte';
-	import { getContext } from 'svelte';
-	import { APP_KEY, type AppContext } from '$lib/app-context';
-
-	const ctx = getContext<AppContext>(APP_KEY);
+	// The load always redirects; this component never renders. It exists so the
+	// route stays a page instead of becoming a bare endpoint.
 </script>
-
-<TodoTab onError={ctx.onError} lang={ctx.display.lang} widthClass={ctx.display.widthClass} />

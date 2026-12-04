@@ -32,7 +32,7 @@ export function searchHref(hit: Pick<SearchHit, 'kind' | 'id'>): string | null {
 		case 'note':
 			return `/admin/notes/${hit.id}`;
 		case 'todo':
-			return `/admin/todo/${hit.id}`;
+			return `/admin/todo/task/${hit.id}`;
 		case 'principle':
 			return `/admin/principles/${hit.id}`;
 		case 'holding':
