@@ -15,6 +15,8 @@
 - Restore copies rows with an explicit column list. Every new column must be
   added there too; for slugs, copy a per-row placeholder (`legacy:<id>`), then
   backfill, because a constant `''` collides with the unique slug index.
+- Running `pnpm run db:migrate:all` is part of the change, not a deploy step to
+  hand back. This journal is local; apply the migration in the same task.
 
 ## Session: Render links in task text
 - Render task text through one component (`TaskText.svelte`) so lists, the task
