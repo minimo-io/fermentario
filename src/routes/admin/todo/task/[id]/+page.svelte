@@ -10,6 +10,8 @@
 	import EntityTitle from '$lib/components/EntityTitle.svelte';
 	import TaskEditModal from '$lib/components/TaskEditModal.svelte';
 	import TaskText from '$lib/components/TaskText.svelte';
+	import DraftPill from '$lib/components/DraftPill.svelte';
+	import { drafts } from '$lib/drafts.svelte';
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import { tagColors } from '$lib/tag-colors.svelte';
 	import { contentWidthClass } from '$lib/display';
@@ -181,7 +183,8 @@
 					{#if item.inProgress}
 						<span class="mt-1.5 inline-block rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 					{/if}
-					<p class="mt-1 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
+					<p class="mt-1 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
+						{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
 						created {fmt(item.created_at)}{#if item.done && item.done_at} · done {fmt(item.done_at)}{/if}
 					</p>
 				</div>

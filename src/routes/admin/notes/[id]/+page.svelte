@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { getContext, onDestroy, onMount } from 'svelte';
+	import { APP_KEY, type AppContext } from '$lib/app-context';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Star from '@lucide/svelte/icons/star';
@@ -11,6 +13,8 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import EntityTitle from '$lib/components/EntityTitle.svelte';
 	import NoteActionsMenu from '$lib/components/NoteActionsMenu.svelte';
+	import DraftPill from '$lib/components/DraftPill.svelte';
+	import { drafts } from '$lib/drafts.svelte';
 	import { contentWidthClass } from '$lib/display';
 	import { sortComments } from '$lib/comments';
 	import { loading } from '$lib/loading.svelte';
@@ -19,6 +23,7 @@
 	import type { Note, NoteComment } from '$lib/types';
 
 	let { data } = $props();
+	const app = getContext<AppContext>(APP_KEY);
 	// svelte-ignore state_referenced_locally
 	let note = $state<Note>(data.note);
 	// svelte-ignore state_referenced_locally
@@ -75,6 +80,7 @@
 			const d = await res.json();
 			if (!res.ok) return false;
 			comments = sortComments([d.comment as NoteComment, ...comments]);
+			app.notes.onCommentAdded(note, d.comment);
 			return true;
 		} catch {
 			return false;
@@ -91,6 +97,7 @@
 			const d = await res.json();
 			if (!res.ok) return false;
 			comments = sortComments(comments.map((x) => (x.id === c.id ? (d.comment as NoteComment) : x)));
+			app.notes.onCommentEdited(d.comment);
 			return true;
 		} catch {
 			return false;
@@ -119,6 +126,7 @@
 			return;
 		}
 		comments = comments.filter((x) => x.id !== c.id);
+		app.notes.onCommentDeleted(note.id, c.id);
 		await refresh();
 	}
 
@@ -139,8 +147,8 @@
 			showToast('Failed to delete note.');
 			return;
 		}
-		await loading.track(invalidateAll());
-		await goto('/admin/notes');
+		await app.notes.refreshTimeline();
+		await goto('/admin/notes', { invalidateAll: true });
 	}
 
 	async function removeTag(tag: string) {
@@ -178,6 +186,21 @@
 			return;
 		}
 		showToast(!note.published ? 'Note published.' : 'Note unpublished.', 'success');
+		if (app.notes.publishedOnly) await app.notes.refreshTimeline();
+		await refresh();
+	}
+
+	async function toggleComments() {
+		menuOpen = false;
+		const res = await loading.track(fetch(`/api/notes/${note.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ commentsEnabled: !(note.commentsEnabled ?? true) })
+		}));
+		if (!res.ok) {
+			showToast('Failed to update note.');
+			return;
+		}
 		await refresh();
 	}
 
@@ -260,6 +283,7 @@
 						onclick={() => void togglePublish()}
 					>Publish</button>
 				{/if}
+				{#if drafts.has('note', note.id)}<DraftPill syncing={drafts.syncing('note', note.id)} />{/if}
 			</p>
 		</header>
 
@@ -289,22 +313,27 @@
 		<section class="mt-6" aria-label="Comments on this note">
 			<div class="mb-1 flex items-center justify-between gap-2">
 				<h2 class="text-xs font-medium uppercase tracking-widest text-stone-400 dark:text-stone-500">Comments</h2>
-				<button
-					type="button"
-					class="inline-flex items-center gap-1 rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					aria-haspopup="dialog"
-					onclick={() => (addingComment = true)}
-				><MessageCircle class="h-3.5 w-3.5" /> Add comment</button>
+				{#if note.commentsEnabled === false}
+					<span class="rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-xs font-medium text-stone-400 dark:text-stone-500" title="New comments are disabled for this note">Comments closed</span>
+				{:else}
+					<button
+						type="button"
+						class="inline-flex items-center gap-1 rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+						aria-haspopup="dialog"
+						onclick={() => (addingComment = true)}
+					><MessageCircle class="h-3.5 w-3.5" /> Add comment</button>
+				{/if}
 			</div>
 			{#if comments.length === 0}
 				<p class="rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 px-4 py-6 text-center text-sm text-stone-500 dark:text-stone-400">
-					No comments yet — narrate how this note evolves.
+					{note.commentsEnabled === false ? 'Comments are closed on this note.' : 'No comments yet — narrate how this note evolves.'}
 				</p>
 			{:else}
 				<ul class="space-y-2">
 					{#each comments as c (c.id)}
 						<CommentItem
 							id={c.id}
+							targeted={page.url.searchParams.get('comment') === c.id}
 							content={c.content}
 							date={new Date(c.created_at).toLocaleDateString(lang === 'es' ? 'es-ES' : lang === 'pt' ? 'pt-PT' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
 							pinned={c.pinned}
@@ -359,6 +388,7 @@
 		onDelete={() => { menuOpen = false; confirming = true; }}
 		onFeature={toggleFeature}
 		onPublish={togglePublish}
+		onToggleComments={toggleComments}
 		onToggleMonospace={toggleMonospace}
 		onClose={() => (menuOpen = false)}
 	/>

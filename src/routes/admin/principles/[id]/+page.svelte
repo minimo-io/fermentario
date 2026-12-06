@@ -9,6 +9,8 @@
 	import CommentItem from '$lib/components/CommentItem.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import EntityTitle from '$lib/components/EntityTitle.svelte';
+	import DraftPill from '$lib/components/DraftPill.svelte';
+	import { drafts } from '$lib/drafts.svelte';
 	import { contentWidthClass } from '$lib/display';
 	import { sortComments } from '$lib/comments';
 	import { renderPlainLinks } from '$lib/note-links';
@@ -136,13 +138,14 @@
 				<ArrowLeft class="h-3.5 w-3.5" /> All principles
 			</button>
 			<EntityTitle label="Principle" id={principle.id} />
-			<p class="mt-1 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
+			<p class="mt-1 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
 				{new Date(principle.created_at).toLocaleString(lang === 'es' ? 'es-ES' : lang === 'pt' ? 'pt-PT' : 'en-US', {
 					weekday: 'long',
 					day: 'numeric',
 					month: 'long',
 					year: 'numeric'
 				})}
+				{#if drafts.has('principle', principle.id)}<DraftPill syncing={drafts.syncing('principle', principle.id)} />{/if}
 			</p>
 		</header>
 

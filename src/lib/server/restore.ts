@@ -179,6 +179,8 @@ export function copyUploadIntoTarget(
 			'DELETE FROM shopping_extras',
 			'DELETE FROM book_notes',
 			'DELETE FROM books',
+			'DELETE FROM library_bookmark_comments',
+			'DELETE FROM library_bookmarks',
 			'DELETE FROM api_credentials',
 			// The target is already migrated to the latest schema, so the
 			// stock tables always exist. Clear them even when the backup is
@@ -367,6 +369,14 @@ export function copyUploadIntoTarget(
 			statements.push(
 				'INSERT INTO shopping_extras (id, text, position, created_at) SELECT id, text, position, created_at FROM backup.shopping_extras'
 			);
+		}
+		if (has('library_bookmarks')) {
+			target.exec(`INSERT INTO library_bookmarks (id, url, title, description, favicon, is_read, created_at)
+				SELECT id, url, title, description, favicon, is_read, created_at FROM backup.library_bookmarks`);
+		}
+		if (has('library_bookmark_comments')) {
+			target.exec(`INSERT INTO library_bookmark_comments (id, bookmark_id, content, created_at, pinned)
+				SELECT id, bookmark_id, content, created_at, pinned FROM backup.library_bookmark_comments`);
 		}
 		if (has('books')) {
 			statements.push(

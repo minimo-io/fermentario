@@ -1,4 +1,5 @@
 import type { Note } from './types';
+import type { TimelineComment } from './note-pager.svelte';
 
 /** Shared key for the admin shell context. Routes are thin: the `admin`
  *  layout owns journal state and hands slices to each section page,
@@ -6,6 +7,11 @@ import type { Note } from './types';
 export const APP_KEY = Symbol('fermentario.app');
 
 export interface NotesContext {
+	comments: TimelineComment[];
+	onCommentAdded: (note: Note, comment: TimelineComment) => void;
+	onCommentEdited: (comment: TimelineComment) => void;
+	onCommentDeleted: (noteId: string, commentId: string) => void;
+	refreshTimeline: () => Promise<void>;
 	featured: Note[];
 	notes: Note[];
 	/** The published-only filter pill state. */
@@ -19,6 +25,7 @@ export interface NotesContext {
 	onToggleMonospace: (note: Note) => Promise<void>;
 	onFeatureNote: (note: Note) => void;
 	onPublishNote: (note: Note) => void;
+	onToggleComments: (note: Note) => Promise<void>;
 	onCoverNote: (note: Note, coverId: string | null) => void;
 	onRemoveTag: (noteId: string, tag: string) => void;
 }

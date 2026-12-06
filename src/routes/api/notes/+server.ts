@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import {
 	createNote,
 	listNotesPage,
+	listTimelinePage,
 	countNotes,
 	countNotesByTag,
 	setNoteTags,
@@ -37,7 +38,9 @@ export async function GET({ url }) {
 		return json({ ...page, count: countNotesByTag(tag), tag });
 	}
 
-	const page = listNotesPage({ limit, before, beforeId, featured, published });
+	const page = url.searchParams.get('view') === 'timeline'
+		? listTimelinePage(limit, before, beforeId, published === 'only')
+		: listNotesPage({ limit, before, beforeId, featured, published });
 	return json({ ...page, count: countNotes(), tag: null });
 }
 
@@ -58,7 +61,7 @@ export async function POST({ request }) {
 		}
 	}
 	const created = Number(body?.created_at) || Date.now();
-	const note = createNote(content, created, cover ?? undefined);
+	const note = createNote(content, created, cover ?? undefined, raw);
 	if (typeof body?.video === 'string' && body.video.trim()) {
 		const id = extractYouTubeId(body.video);
 		if (!id) return json({ error: 'not a YouTube URL' }, { status: 400 });

@@ -81,6 +81,7 @@ export function splitTimeEntryHashtags(input: string): HashtagSplit {
 /** Rebuild the editable text for an item whose tags live outside its body.
  *
  *  Tags go back as a trailing `#tag` run, the same syntax that created them.
+ *  Put the run on its own line so it never joins the last paragraph.
  *  If any tag cannot be one hashtag token, return the body unchanged: writing
  *  a multi-word tag from an older note as `#short phrase` would store `phrase`
  *  and leave `short` in the text. */
@@ -89,5 +90,37 @@ export function withTrailingHashtags(content: string, tags: string[] | undefined
 	if (list.length === 0 || !list.every((tag) => TAG_TOKEN.test(tag))) return content;
 	const body = content.trimEnd();
 	const suffix = list.map((tag) => `#${tag}`).join(' ');
-	return body ? `${body} ${suffix}` : suffix;
+	return body ? `${body}\n\n${suffix}` : suffix;
+}
+
+/** The edit field shows the text exactly as the user typed it when the
+ *  journal kept it. Notes saved before `raw_content` existed rebuild the
+ *  trailing hashtag run instead. */
+export function noteEditorText(
+	content: string,
+	rawContent: string | undefined,
+	tags: string[] | undefined
+): string {
+	if (rawContent) return rawContent;
+	return withTrailingHashtags(content, tags);
+}
+
+/** Remove one hashtag token from raw text, keeping every other line and
+ *  blank line. Used when the user removes a tag chip: the token must not
+ *  return the next time the note opens in the editor. */
+export function removeHashtagToken(input: string, tag: string): string {
+	const clean = tag.trim().toLowerCase();
+	if (!clean || !TAG_TOKEN.test(clean)) return input;
+	const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const kept: string[] = [];
+	for (const line of input.split('\n')) {
+		const token = new RegExp(`(^|\\s)#${escaped}(?=\\s|$)`, 'iu');
+		if (!token.test(line)) {
+			kept.push(line);
+			continue;
+		}
+		const next = line.replace(token, '').replace(/[ \t]+$/, '');
+		if (next.trim()) kept.push(next);
+	}
+	return kept.join('\n').trim();
 }

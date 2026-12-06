@@ -6,17 +6,22 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { getContext, onDestroy } from 'svelte';
+	import { APP_KEY, type AppContext } from '$lib/app-context';
+	import { page } from '$app/state';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Star from '@lucide/svelte/icons/star';
 	import type { Note } from '$lib/types';
+	import type { TimelineComment } from '$lib/note-pager.svelte';
 	import { goto } from '$app/navigation';
 	import { dayLocale } from '$lib/dates';
 	import NoteBody from '$lib/components/NoteBody.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import NoteActionsMenu from '$lib/components/NoteActionsMenu.svelte';
+	import DraftPill from '$lib/components/DraftPill.svelte';
+	import { drafts } from '$lib/drafts.svelte';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
@@ -24,9 +29,11 @@
 
 	type Props = {
 		notes: Note[];
+		comments?: TimelineComment[];
 		onDelete: (id: string) => void;
 		onFeature: (note: Note) => void;
 		onPublish: (note: Note) => void;
+		onToggleComments: (note: Note) => Promise<void>;
 		onToggleMonospace: (note: Note) => Promise<void>;
 		onLoadMore?: () => void;
 		hasMore?: boolean;
@@ -36,9 +43,11 @@
 	};
 	let {
 		notes,
+		comments = [],
 		onDelete,
 		onFeature,
 		onPublish,
+		onToggleComments,
 		onToggleMonospace,
 		onLoadMore,
 		hasMore,
@@ -58,15 +67,18 @@
 	// own page. The pill just counts and opens the input. The delta map is
 	// module-shared so both mounted timelines show the same count.
 	let commenting = $state<Note | null>(null);
+	const app = getContext<AppContext>(APP_KEY);
 
 	/** Display count: server count plus what this session added. */
 	function commentCount(n: Note): number {
-		return Math.max(0, (n.commentCount ?? 0) + (commentDelta[n.id] ?? 0));
+		const delta = page.url.pathname.startsWith('/admin/tags/') ? commentDelta[n.id] : 0;
+		return Math.max(0, (n.commentCount ?? 0) + (delta ?? 0));
 	}
 
 	async function addComment(text: string): Promise<boolean> {
 		if (!commenting) return false;
-		const id = commenting.id;
+		const note = commenting;
+		const id = note.id;
 		try {
 			const res = await loading.track(fetch(`/api/notes/${id}/comments`, {
 				method: 'POST',
@@ -74,7 +86,9 @@
 				body: JSON.stringify({ content: text })
 			}));
 			if (!res.ok) return false;
-			commentDelta[id] = (commentDelta[id] ?? 0) + 1;
+			const { comment } = await res.json();
+			app.notes.onCommentAdded(note, comment);
+			if (page.url.pathname.startsWith('/admin/tags/')) commentDelta[id] = (commentDelta[id] ?? 0) + 1;
 			return true;
 		} catch {
 			return false;
@@ -152,8 +166,11 @@
 	});
 
 	let dayGroups = $derived.by(() => {
-		const groups = new Map<string, (Note & { hour: string })[]>();
-		for (const n of notes) {
+		const entries = [...notes, ...comments].sort((a, b) =>
+			b.created_at - a.created_at || b.id.localeCompare(a.id)
+		);
+		const groups = new Map<string, ((Note | TimelineComment) & { hour: string })[]>();
+		for (const n of entries) {
 			const d = new Date(n.created_at);
 			const day = isoDay(d);
 			const item = { ...n, hour: d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) };
@@ -193,6 +210,13 @@
 		<ul class="space-y-3">
 			{#each group.items as n (n.id)}
 				<li>
+					{#if 'note_id' in n}
+						<a href={`/admin/notes/${n.note_id}?comment=${n.id}`}
+							class="block rounded-2xl border border-stone-200/80 border-l-2 border-l-emerald-500 bg-white/70 px-4 py-3 hover:bg-emerald-50 dark:border-stone-800 dark:border-l-emerald-400 dark:bg-stone-900/70 dark:hover:bg-emerald-950">
+							<span class="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300"><MessageCircle class="h-3 w-3" /> Note comment · {n.hour}</span>
+							<span class="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm">{n.content}</span>
+						</a>
+					{:else}
 					<div
 						class="rounded-2xl border bg-white/70 dark:bg-stone-900/70 px-4 py-3 {n.pending ? 'opacity-60' : ''} {n.featured ? 'border-amber-400' : 'border-stone-200/80 dark:border-stone-800/80'}"
 						aria-busy={n.pending ? 'true' : undefined}
@@ -207,6 +231,9 @@
 								{#if n.published}
 									<span class="shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-1.5 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-300" title="Published on the homepage">Public</span>
 								{/if}
+								{#if n.commentsEnabled === false}
+									<span class="shrink-0 rounded-full bg-stone-100 dark:bg-stone-800 px-1.5 py-px text-[10px] font-medium text-stone-500 dark:text-stone-400" title="Comments are closed on this note">Comments off</span>
+								{/if}
 								{#if n.updated_at > n.created_at}
 									<span
 										class="shrink-0 text-[10px] uppercase tracking-wide"
@@ -214,6 +241,7 @@
 									>edited</span
 									>
 								{/if}
+								{#if drafts.has('note', n.id)}<DraftPill syncing={drafts.syncing('note', n.id)} />{/if}
 								<span class="ml-auto flex shrink-0 items-center gap-1">
 									{@render commentPill(n)}
 									<button
@@ -236,6 +264,7 @@
 							/>
 						</div>
 					</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -268,6 +297,7 @@
 		onDelete={(n) => { menuNote = null; confirmNote = n; }}
 		onFeature={(n) => { menuNote = null; onFeature(n); }}
 		onPublish={(n) => { menuNote = null; onPublish(n); }}
+		onToggleComments={onToggleComments}
 		onToggleMonospace={onToggleMonospace}
 		onClose={() => (menuNote = null)}
 	/>

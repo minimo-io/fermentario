@@ -3,6 +3,23 @@
 The single source of truth for layout, spacing, color, typography and component
 sizing. Consult this before changing any of them.
 
+## Shared control standards
+
+- **Comment buttons on list cards** use the `Timeline.svelte` / `TodoTab.svelte`
+  pattern: a small rounded pill with a `MessageCircle` icon and the numeric
+  count, including zero. The pill opens `CommentModal` to add a comment; it
+  has `aria-haspopup="dialog"` and an accessible label. Do not replace it with
+  a text button or use it to expand the comment list. If a card also exposes
+  its existing comments inline, provide a separate labelled chevron.
+- **Collapsible sections** use `CollapsibleSection.svelte` with a unique,
+  persistent storage key. Its body uses Svelte `slide` with `motionMs(180)`;
+  its chevron rotates over 200 ms and disables motion for reduced-motion
+  preferences. Inline comment-list toggles use the same motion and accessible
+  expanded state.
+- **Library bookmark rows** use a compact title and one truncated, muted
+  description line. Keep the comment pill and read/delete actions alongside
+  the text; do not add a separate URL line or a full-width actions row.
+
 ## Navigation
 
 - Private sections live under `/admin` (`/admin/notes`, `/admin/todo`,
@@ -76,6 +93,10 @@ sizing. Consult this before changing any of them.
   or reload. Note editing uses a separate full-screen `NoteEditorPage` at
   `/admin/notes/[id]/edit`; its textarea follows the note's monospace
   preference. Saving or cancelling returns to the note.
+  On desktop the editor can show a live Markdown preview beside the draft.
+  Settings → General controls whether it opens by default; the editor button
+  shows or hides it for the current edit. On mobile, the preview button opens
+  the same draft in a scrollable modal without leaving the editor.
   On phones, keep the
   secondary fields collapsed by default so the focused text editor gets the
   available height; expose them under one Details control. The optional date
@@ -84,6 +105,9 @@ sizing. Consult this before changing any of them.
   task lists, headings, links and code. Keep editors as raw text. Treat
   `[[uuid]]` as a Markdown inline extension so references remain clickable
   outside code spans and fences. Disable raw HTML and sanitize rendered output.
+  Markdown headings have copy-link controls on hover, keyboard focus and touch.
+  Heading links open the single note at the heading; duplicate headings use
+  numeric suffixes. Opening a heading expands a folded note.
 - **Read aloud**: the current implementation uses the browser/device speech
   service, not an AI model. Settings → Voice lists system voices, lets the user
   select one and test it. If speech is unsupported or fails to start, show a
@@ -387,8 +411,19 @@ sizing. Consult this before changing any of them.
   - **Library (EPUB reader mini app)**: `/tools/library` lists books as cards (title,
     author · size · progress · last read, `Read` pill, trash behind the
     standard confirm); `Library` opens from the mini-app picker and `/admin/library`
-    redirects there. The bottom bar is one `Upload EPUB` button on a hidden
-    file input. EPUB bytes live in the journal DB (`books.bytes`);
+    redirects there. The bottom bar keeps `Upload EPUB` visible and expands
+    with a chevron to show `Add bookmark`. The extra action slides with
+    `motionMs(180)` and the chevron uses the standard rotation. EPUB bytes
+    live in the journal DB (`books.bytes`);
+    The reading list above books holds URL bookmarks. Unread bookmarks appear
+    first under Pending reading; read bookmarks appear below them. Each bookmark
+    opens its original page and supports read status and comments. Pasting a URL
+    retrieves its title, description and favicon when the site permits it; a
+    failed lookup does not block saving. Incomplete details are fetched after
+    saving and retried when the Library opens; users can also retry a failed
+    lookup. Fetched values only fill empty fields, never user-entered text.
+    Bookmarks and comments live in the
+    journal and are included in journal backups and restores.
    uploads are multipart `POST /api/books` and title/author are parsed from
    the file **in the browser** (epub.js), so the server stores bytes
    verbatim and never unzips. DRM (a zip carrying `encryption.xml`) is
@@ -606,6 +641,11 @@ off venue shows a Watch badge and one `Enable` button. The
   change on rename; `progress` and `task` are reserved. A group click,
   the in-progress pill and creating a group are navigations, never local
   view state, and a deleted active group moves to the next list.
+- **Note comments in the admin timeline**: each comment has its own dated
+  preview, a “Note comment” label and a 2 px emerald left border. A comment
+  appears at the time it was written, even when its note is old or featured.
+  Open the preview to scroll to the comment and highlight it for three seconds.
+  Reduced-motion users get an immediate scroll.
 - **Comment count pills**: zero comments uses `bg-stone-100 dark:bg-stone-800`
   with muted text. A count above zero uses one darker step,
   `bg-stone-200 dark:bg-stone-700`, with darker text. The difference is subtle
@@ -963,6 +1003,15 @@ decide, and late content (status chips, test results) gets clipped.
   removes that tag. A tag that cannot be written as one hashtag token (a
   multi-word tag from an older note) stays out of the text. The textarea
   follows the note's monospace preference.
+- **Unsaved editor drafts** (notes, principles, To-Do items): every change in
+  `NoteEditorPage`, the principle edit dialog and `TaskEditModal` is written to
+  a journal-scoped draft before save. A green `Draft` pill marks the item in
+  lists and single-item views, and reopening Edit restores the draft after a
+  reload or crash. Drafts also sync to the journal so another device can
+  recover them; they never change saved or published content. A draft written
+  by another browser raises a dialog (Keep mine / Use other draft) instead of
+  overwriting, and a saved item that changed after the draft began asks before
+  the draft is replaced. Saving or deleting the item clears its draft.
 - **Principles** (`PrinciplesTab`): cards show the creation date under the
   text. The position number is a small badge on the card's top edge
   (`absolute -top-2 left-3`, `pointer-events-none`), not a fixed column beside
@@ -1156,7 +1205,10 @@ decide, and late content (status chips, test results) gets clipped.
   follows whitespace and ends at whitespace or the end of the line, so
   `url.com/#anchor`, `foo#bar`, `# Heading` and `## Heading` stay prose. The
   tag token leaves the prose; a line that held only tags disappears, and other
-  blank lines stay. Typing `#` opens tag suggestions
+  blank lines stay. The raw text is also stored in `raw_content`; the editor
+  reloads it, so a tag keeps the line and position where it was typed.
+  `content` remains the hashtag-free body for display, search and export.
+  Typing `#` opens tag suggestions
   (`TagFinder`): the top tags on a bare `#`, prefix matches with usage counts
   as you type, plus a `Create #fragment` row when nothing matches exactly.
   The menu opens for any `#` the parser would store. No row is selected when

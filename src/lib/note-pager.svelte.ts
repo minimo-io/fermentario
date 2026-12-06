@@ -1,4 +1,4 @@
-import type { Note } from '$lib/types';
+import type { Note, NoteComment } from '$lib/types';
 import { loading } from '$lib/loading.svelte';
 
 export const PAGE_SIZE = 50;
@@ -9,6 +9,7 @@ export interface NoteCursor {
 }
 
 export interface NotesPage {
+	comments?: TimelineComment[];
 	notes: Note[];
 	count: number;
 	hasMore: boolean;
@@ -16,11 +17,15 @@ export interface NotesPage {
 	tag: string | null;
 }
 
+export type TimelineComment = Pick<NoteComment, 'id' | 'created_at' | 'note_id' | 'content'>;
+
 /** Cursor-paged note list shared by the timeline and the tag pages.
  *
  *  Runes live in class fields, so this file carries the `.svelte.ts` suffix. */
 export class NotePager {
 	notes = $state<Note[]>([]);
+	comments = $state<TimelineComment[]>([]);
+	timeline = false;
 	cursor = $state<NoteCursor | null>(null);
 	hasMore = $state(false);
 	count = $state(0);
@@ -37,6 +42,7 @@ export class NotePager {
 	seed(page: NotesPage): void {
 		if (page.tag !== undefined) this.tag = page.tag ?? this.tag;
 		this.notes = page.notes;
+		this.comments = page.comments ?? [];
 		this.cursor = page.nextCursor;
 		this.hasMore = page.hasMore;
 		this.count = page.count;
@@ -49,6 +55,7 @@ export class NotePager {
 			q.set('before_id', before.id);
 		}
 		if (this.tag) q.set('tag', this.tag);
+		if (this.timeline) q.set('view', 'timeline');
 		if (this.featured) q.set('featured', this.featured);
 		if (this.published) q.set('published', this.published);
 		const res = await fetch(`/api/notes?${q.toString()}`);
@@ -77,7 +84,8 @@ export class NotePager {
 				: page.notes;
 			this.notes = [...this.notes, ...incoming];
 			this.cursor = page.nextCursor;
-			this.hasMore = page.hasMore && incoming.length > 0;
+			this.comments = [...this.comments, ...(page.comments ?? [])];
+			this.hasMore = page.hasMore && !!page.nextCursor;
 			this.count = page.count;
 		} finally {
 			this.loading = false;

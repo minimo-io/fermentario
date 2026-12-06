@@ -128,6 +128,19 @@
 		}
 	}
 
+	async function toggleComments(n: Note) {
+		const res = await loading.track(fetch(`/api/notes/${n.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ commentsEnabled: !(n.commentsEnabled ?? true) })
+		}));
+		const d = await res.json();
+		if (!res.ok) throw new Error(d?.error ?? 'Could not save note settings.');
+		const saved = d.note as Note;
+		pager.patch(saved);
+		pinned = pinned.map((item) => item.id === saved.id ? saved : item);
+	}
+
 	async function toggleMonospace(n: Note) {
 		const res = await loading.track(fetch(`/api/notes/${n.id}`, {
 			method: 'PATCH',
@@ -244,6 +257,7 @@
 					onDelete={remove}
 					onFeature={feature}
 					onPublish={publish}
+					onToggleComments={toggleComments}
 					onToggleMonospace={toggleMonospace}
 					onLoadMore={() => pager.loadMore()}
 					hasMore={false}
@@ -267,6 +281,7 @@
 						onDelete={remove}
 						onFeature={feature}
 						onPublish={publish}
+						onToggleComments={toggleComments}
 						onToggleMonospace={toggleMonospace}
 						onLoadMore={() => pager.loadMore()}
 						hasMore={pager.hasMore}

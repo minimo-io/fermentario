@@ -5,6 +5,7 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Star from '@lucide/svelte/icons/star';
 	import Globe from '@lucide/svelte/icons/globe';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import Printer from '@lucide/svelte/icons/printer';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
@@ -19,15 +20,32 @@
 		onDelete: (note: Note) => void;
 		onFeature: (note: Note) => void;
 		onPublish: (note: Note) => void;
+		onToggleComments: (note: Note) => Promise<void>;
 		onToggleMonospace: (note: Note) => Promise<void>;
 		onClose: () => void;
 	};
-	let { note, onOpen, onListen, onEdit, onDelete, onFeature, onPublish, onToggleMonospace, onClose }: Props = $props();
+	let { note, onOpen, onListen, onEdit, onDelete, onFeature, onPublish, onToggleComments, onToggleMonospace, onClose }: Props = $props();
 
 	let copied = $state(false);
 	let copyErr = $state('');
 	let savingMonospace = $state(false);
 	let monospaceError = $state('');
+	let savingComments = $state(false);
+	let commentsError = $state('');
+
+	async function toggleComments() {
+		if (savingComments) return;
+		savingComments = true;
+		commentsError = '';
+		try {
+			await onToggleComments(note);
+			onClose();
+		} catch (e) {
+			commentsError = (e as Error)?.message ?? 'Could not save note settings.';
+		} finally {
+			savingComments = false;
+		}
+	}
 
 	async function toggleMonospace() {
 		if (savingMonospace) return;
@@ -97,6 +115,19 @@
 			<button
 				type="button"
 				role="switch"
+				aria-checked={note.commentsEnabled ?? true}
+				disabled={savingComments}
+				class="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-60"
+				onclick={() => void toggleComments()}
+			>
+				<span class="flex items-center gap-3">
+					<MessageCircle class="h-4 w-4 shrink-0 text-stone-400 dark:text-stone-500" /> Comments
+				</span>
+				<span class="rounded-full px-2 py-0.5 text-xs {note.commentsEnabled === false ? 'bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400' : 'bg-stone-900 text-white dark:bg-stone-200 dark:text-stone-900'}">{savingComments ? 'Saving…' : note.commentsEnabled === false ? 'Off' : 'On'}</span>
+			</button>
+			<button
+				type="button"
+				role="switch"
 				aria-checked={note.monospace ?? false}
 				disabled={savingMonospace}
 				class="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-60"
@@ -148,6 +179,9 @@
 		{/if}
 		{#if monospaceError}
 			<p role="alert" class="px-3.5 pb-2 pt-1 text-xs text-rose-500 dark:text-rose-400">{monospaceError}</p>
+		{/if}
+		{#if commentsError}
+			<p role="alert" class="px-3.5 pb-2 pt-1 text-xs text-rose-500 dark:text-rose-400">{commentsError}</p>
 		{/if}
 	</div>
 </div>

@@ -146,6 +146,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [],
 					"commentCount": 0,
@@ -161,6 +163,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [
 						"garden"
@@ -192,6 +196,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [
 						"work"
@@ -209,6 +215,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [
 						"garden",
@@ -241,6 +249,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [
 						"garden"
@@ -258,6 +268,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [
 						"garden",
@@ -276,6 +288,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
 					"coverId": null,
 					"tags": [
 						"garden"
@@ -365,12 +379,14 @@
 				"id": "<runtime>",
 				"title": "",
 				"content": "Smoke test note about kayaking",
+				"rawContent": "Smoke test note about kayaking #garden",
 				"created_at": "<runtime>",
 				"updated_at": "<runtime>",
 				"featured": false,
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
 				"coverId": "<runtime>",
 				"tags": [
 					"garden"
@@ -391,6 +407,8 @@
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -413,6 +431,8 @@
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -435,6 +455,8 @@
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -462,6 +484,8 @@
 				"video": "",
 				"published": false,
 				"monospace": true,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -489,6 +513,8 @@
 				"video": "",
 				"published": true,
 				"monospace": true,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -512,6 +538,8 @@
 					"video": "",
 					"published": true,
 					"monospace": true,
+					"commentsEnabled": true,
+					"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 					"coverId": "<runtime>",
 					"tags": [
 						"work"
@@ -540,6 +568,8 @@
 				"video": "",
 				"published": true,
 				"monospace": true,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -718,6 +748,8 @@
 				"video": "",
 				"published": true,
 				"monospace": true,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -766,6 +798,8 @@
 				"video": "",
 				"published": true,
 				"monospace": true,
+				"commentsEnabled": true,
+				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"coverId": "<runtime>",
 				"tags": [
 					"work"
@@ -806,6 +840,8 @@
 				"video": "dQw4w9WgXcQ",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "",
 				"coverId": null,
 				"tags": [],
 				"commentCount": 0,
@@ -1396,12 +1432,14 @@
 				"id": "<runtime>",
 				"title": "",
 				"content": "Link target note about kayaking trips",
+				"rawContent": "Link target note about kayaking trips",
 				"created_at": "<runtime>",
 				"updated_at": "<runtime>",
 				"featured": false,
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
 				"coverId": null,
 				"tags": []
 			}
@@ -1414,12 +1452,14 @@
 				"id": "<runtime>",
 				"title": "",
 				"content": "<runtime>",
+				"rawContent": "<runtime>",
 				"created_at": "<runtime>",
 				"updated_at": "<runtime>",
 				"featured": false,
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
 				"coverId": null,
 				"tags": []
 			}
@@ -1438,6 +1478,8 @@
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "<runtime>",
 				"coverId": null,
 				"tags": [],
 				"commentCount": 0,
@@ -1496,6 +1538,8 @@
 					"video": "",
 					"published": false,
 					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "<runtime>",
 					"coverId": null,
 					"tags": [],
 					"commentCount": 0,
@@ -4367,6 +4411,8 @@
 				"video": "dQw4w9WgXcQ",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "",
 				"coverId": null,
 				"tags": [],
 				"commentCount": 1,
@@ -4832,6 +4878,8 @@
 				"video": "",
 				"published": false,
 				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "",
 				"coverId": null,
 				"tags": [],
 				"commentCount": 0,

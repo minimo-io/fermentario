@@ -1,5 +1,62 @@
 # Lessons Learned
 
+## Release: v0.29.0
+- Run the four release gates in order against the current build. The web
+  smoke test uses the production build, not the development server.
+
+## Bookmark metadata can finish after saving
+- Saving during the metadata debounce or request must not discard the lookup.
+  Store the bookmark first, then fetch missing fields and apply them only if the
+  bookmark still exists with the same URL. Never replace nonempty user text.
+- Retry incomplete bookmark metadata when the Library opens, and expose a
+  retry action after failure. Pages can omit fields or block requests, so do
+  not treat a saved URL as proof that metadata was retrieved.
+
+## Library controls follow shared patterns
+- List comment-count pills open the add-comment dialog; a separate chevron
+  reveals existing comments. Do not use the count pill as an expand toggle.
+- Reuse `CollapsibleSection` for pending and read bookmark groups, and keep
+  bookmark cards compact. Check `docs/DESIGN.md` before adding controls.
+
+## Library bookmarks and outside pages
+- A bookmark belongs in the journal backup and restore path as well as the
+  live database. Restore must clear bookmark children before parents and copy
+  both tables when the backup contains them.
+- URL metadata is optional. Restrict requests to public addresses, pin the
+  resolved address for the connection, recheck redirects, and limit time and
+  response size. A failed lookup must not prevent saving the URL.
+- Node can request all addresses from a custom DNS lookup. A pinned single
+  address needs `family: 4`; otherwise Node
+  rejects the lookup result and every metadata request fails.
+
+## Draft storage foundation
+- Scope browser drafts to the journal and require a version match when writing
+  or deleting a server draft. Never silently replace a competing draft.
+
+## Note editor preview
+- On mobile, open the preview in a modal rather than dividing the editor width.
+  Escape closes the preview first, without discarding the draft.
+- Keep preview visibility separate from the saved note. A desktop preference
+  controls its initial state, and the editor can toggle it without saving.
+- Render the draft with the shared note body so Markdown stays consistent.
+
+## Note heading links
+- Generate heading fragments from Markdown tokens, not rendered HTML. Give
+  repeated headings distinct fragments and expand folded notes on arrival.
+- A timeline can contain several notes with the same heading. Add heading IDs
+  only on single-note pages to avoid duplicate document IDs.
+
+## Markdown spacing
+- Do not apply `white-space: pre-wrap` to rendered Markdown containers.
+  Parser-generated newlines between HTML blocks and list items become visible
+  empty lines. Preserve paragraph line breaks on paragraphs instead.
+
+## Note comments in the timeline
+- Page notes and comments with one chronological cursor. Fetching comments only
+  for visible notes would hide today's comment on a note from last year.
+- Use the saved comment ID for navigation. A pin or edit can change a row's
+  position without changing the destination.
+
 ## Session: Route every To-Do list
 - The browser Back button restores only what is in the URL. A list selected by
   component state (`activeGroup`, `progressView`) is invisible to history, so
@@ -3645,3 +3702,72 @@
   priority, then an unsaved note draft, then a running timer.
 - When removing a fixed bottom bar, clear `--composer-h` on unmount. Otherwise
   the next route can keep stale bottom padding.
+
+## Session: Unsaved drafts need their own table and a version check
+- A draft is not a saved edit. Store it in `editor_drafts`, keyed by
+  `kind` + `item_id`, with `base` (the saved item when the edit began) and
+  `values` (the unsaved fields). Saving or deleting the item removes the row;
+  `GET /api/drafts` never touches `notes`, `principles` or `todo_items`.
+- Two devices must not overwrite each other. Every `PUT` and `DELETE` carries
+  `expectedVersion`; a mismatch returns `409` with the competing draft, and the
+  client asks Keep mine / Use other draft. A draft from the same browser id is
+  offline continuation, not a conflict.
+- A save can race its own debounced `PUT`. Chain the `DELETE` after the item's
+  write chain and read the version the write produced, or a late `PUT`
+  recreates the draft the save just cleared.
+
+## Session: An applied migration is history, even in the same work session
+- Migration 48 (`editor-drafts`) had already run on the active journal before I
+  added a `device` column to its `CREATE TABLE`. Editing it changed nothing:
+  `schema_migrations` already listed v48, so the new column never appeared and
+  the live API returned 400 for every draft with a `device`.
+- The fix was migration 49 (`ALTER TABLE editor_drafts ADD COLUMN device`).
+  `db:migrate:all` then applied it. Never edit a migration that has run on any
+  journal, even one you wrote minutes ago; add the next number.
+- The smoke fixture creates a fresh journal and runs every migration, so it
+  cannot catch a column missing from an old journal. Check the live journal
+  schema (`pragma table_info`) when an API rejects a field that the code
+  clearly sends.
+
+## Session: Dev-mode DOM is SSR HTML until hydration finishes
+- After a full navigation the browser shows the server-rendered HTML first. A
+  check that reads the editor value right after `networkidle` can see the saved
+  content and miss the draft that hydration restores a moment later. Wait for
+  an app-owned signal (a `Draft` pill, a console marker) before asserting.
+- HMR hides the same race: the component re-runs in the old page instantly, so
+  a test that passes after an edit can still fail on the next cold reload. Test
+  the cold path with cache-busting URLs and a short page-side delay.
+
+## Session: Never hot-load a migration into the running dev server
+- I added migration 50 to `migrations.ts` while `pnpm dev` was open. Vite
+  reloaded the server module, the next request opened the live journal, and the
+  app started the migration in place. SQLite returned `disk I/O error`, the
+  store cached the failure, and every request returned 503 until the process
+  restarted.
+- The live journal and all four rotating backups still held the same 73 notes
+  (newest created 4 Dec 23:42). The 0-byte `-wal` was already empty before the
+  restart. The failure blocked new saves; it did not delete committed rows.
+- A migration edit is a schema change, not a code edit. Stop the dev server,
+  add the migration, run `pnpm run db:migrate:all`, then start the app. See the
+  "Database schema changes" rules in `AGENTS.md`.
+- The dev server now refuses to open a journal older than
+  `LATEST_SCHEMA_VERSION`, so this mistake returns an actionable error instead
+  of touching the live file.
+- On `disk I/O error`: stop the server first. Copy `journal.db` and
+  `journal.db-wal` aside and test the copy. Do not start a second process or run
+  `VACUUM` against the live file while the old process is still open.
+
+## Session: A stripped hashtag needs a second copy to keep its position
+- `splitHashtags` removes every `#tag` from the saved `content` and stores it
+  in `note_tags`. Rebuilding the editor text from `content` with
+  `withTrailingHashtags` moved a tag typed after blank lines onto the last
+  paragraph's line; a mid-text tag moved to the end.
+- Migration 51 adds `notes.raw_content`: the text exactly as typed. The editor
+  reads `raw_content`; display, search and export keep reading `content`.
+  Saving writes both. Old notes have no raw text and fall back to a trailing
+  run.
+- Removing a tag chip must also remove its token from `raw_content`, or the
+  tag comes back on the next edit. `removeHashtagToken` keeps every other line
+  and blank line.
+- `withTrailingHashtags` now puts the fallback run on its own line, never on
+  the last paragraph.

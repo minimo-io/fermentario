@@ -6,6 +6,8 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import TaskEditModal from '$lib/components/TaskEditModal.svelte';
+	import DraftPill from '$lib/components/DraftPill.svelte';
+	import { drafts } from '$lib/drafts.svelte';
 	import TaskText from '$lib/components/TaskText.svelte';
 	import TagChip from '$lib/components/TagChip.svelte';
 	import Kbd from '$lib/components/Kbd.svelte';
@@ -165,6 +167,7 @@
 		try {
 			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete item.');
+			drafts.clear('task', item.id);
 			confirmingItem = null;
 			await loadProgress();
 		} catch (e) {
@@ -382,6 +385,7 @@
 		try {
 			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete item.');
+			drafts.clear('task', item.id);
 			confirmingItem = null;
 			items = items.filter((x) => x.id !== item.id);
 			void loadProgress();
@@ -710,6 +714,7 @@
 								{#each item.tags as t (t)}
 									<TagChip tag={t} />
 								{/each}
+								{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
 								{@render commentPill(item)}
 							</div>
 							<button type="button" aria-label="Item actions" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300" onclick={() => (menuItem = item)}><EllipsisVertical class="h-4 w-4" /></button>
@@ -724,11 +729,15 @@
 							{#each item.tags as t (t)}
 								<TagChip tag={t} />
 							{/each}
+							{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
 							<div class="ml-auto">{@render commentPill(item)}</div>
 						</div>
 					{:else}
 						<!-- Mobile, bare row: pill alone is right-aligned on its own line. -->
-						<div class="mt-1.5 flex justify-end sm:hidden">{@render commentPill(item)}</div>
+						<div class="mt-1.5 flex justify-end gap-1 sm:hidden">
+							{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
+							{@render commentPill(item)}
+						</div>
 					{/if}
 					{#if item.photoId}
 						<div class="mt-1.5 pl-12 sm:pl-0">
@@ -827,6 +836,7 @@
 								{#each item.tags as t (t)}
 									<TagChip tag={t} />
 								{/each}
+								{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
 								{@render commentPill(item)}
 							</div>
 							<button type="button" aria-label="Item actions" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300" onclick={() => (menuProgressItem = item)}><EllipsisVertical class="h-4 w-4" /></button>
@@ -837,6 +847,7 @@
 							{#each item.tags as t (t)}
 								<TagChip tag={t} />
 							{/each}
+							{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
 							<div class="ml-auto">{@render commentPill(item)}</div>
 						</div>
 					</li>

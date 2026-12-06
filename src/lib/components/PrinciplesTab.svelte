@@ -38,6 +38,10 @@
 	import { dayLocale } from '$lib/dates';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
+	import DraftConflictDialog from '$lib/components/DraftConflictDialog.svelte';
+	import DraftPill from '$lib/components/DraftPill.svelte';
+	import { drafts } from '$lib/drafts.svelte';
+	import { sameValues } from '$lib/draft-storage';
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import { youTubeWatchUrl } from '$lib/youtube';
 	import { splitLeadingSubgroup } from '$lib/subgroups';
@@ -86,6 +90,8 @@
 	let editText = $state('');
 	let editVideo = $state('');
 	let editFull = $state(false);
+	let editConflict = $derived(editing ? drafts.conflict('principle', editing) : null);
+	let editSavedChanged = $state(false);
 	let menuPrinciple = $state<Principle | null>(null);
 	let confirmingPrinciple = $state<Principle | null>(null);
 	// Comments live in one modal — the same standard in every list. The
@@ -225,11 +231,46 @@
 		}
 	}
 
+	function principleBase(p: Principle) {
+		return { content: p.content, video: p.video ? youTubeWatchUrl(p.video) : '' };
+	}
+
 	function openEdit(p: Principle) {
 		editing = p.id;
+		const opened = drafts.open('principle', p.id, principleBase(p));
+		editText = typeof opened.values?.content === 'string' ? opened.values.content : p.content;
+		editVideo =
+			typeof opened.values?.video === 'string'
+				? opened.values.video
+				: p.video
+					? youTubeWatchUrl(p.video)
+					: '';
+		editFull = false;
+		editSavedChanged = opened.savedChanged;
+	}
+
+	function persistEdit(p: Principle) {
+		const base = principleBase(p);
+		const values = { content: editText, video: editVideo };
+		if (sameValues(values, base)) {
+			if (drafts.has('principle', p.id)) drafts.clear('principle', p.id);
+			return;
+		}
+		drafts.write('principle', p.id, base, values);
+	}
+
+	function useSavedPrinciple(p: Principle) {
+		void drafts.clear('principle', p.id);
 		editText = p.content;
 		editVideo = p.video ? youTubeWatchUrl(p.video) : '';
-		editFull = false;
+		editSavedChanged = false;
+	}
+
+	function useOtherPrincipleDraft(p: Principle) {
+		const values = drafts.useRemote('principle', p.id);
+		if (!values) return;
+		if (typeof values.content === 'string') editText = values.content;
+		if (typeof values.video === 'string') editVideo = values.video;
 	}
 
 	function closeEdit() {
@@ -250,6 +291,7 @@
 			}));
 			const d = await res.json();
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to save principle.');
+			drafts.clear('principle', p.id);
 			closeEdit();
 			principles = principles.map((x) => (x.id === p.id ? d.principle : x));
 		} catch (e) {
@@ -261,6 +303,7 @@
 		try {
 			const res = await loading.track(fetch(`/api/principles/${p.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete principle.');
+			drafts.clear('principle', p.id);
 			confirmingPrinciple = null;
 			principles = principles.filter((x) => x.id !== p.id);
 		} catch (e) {
@@ -484,21 +527,24 @@
 				{:else}
 					<p bind:this={textEls[row.p.id]} class="text-[15px] text-stone-800 dark:text-stone-200">{@html renderPlainLinks(row.content, row.p.linkedNotes)}</p>
 				{/if}
-				<time
-					class="mt-0.5 block text-[11px] tabular-nums text-stone-400 dark:text-stone-500"
-					datetime={new Date(row.p.created_at).toISOString()}
-					title={new Date(row.p.created_at).toLocaleString(dayLocale(lang), {
+				<div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+					<time
+						class="block text-[11px] tabular-nums text-stone-400 dark:text-stone-500"
+						datetime={new Date(row.p.created_at).toISOString()}
+						title={new Date(row.p.created_at).toLocaleString(dayLocale(lang), {
+							day: 'numeric',
+							month: 'short',
+							year: 'numeric',
+							hour: '2-digit',
+							minute: '2-digit'
+						})}
+					>{new Date(row.p.created_at).toLocaleDateString(dayLocale(lang), {
 						day: 'numeric',
 						month: 'short',
-						year: 'numeric',
-						hour: '2-digit',
-						minute: '2-digit'
-					})}
-				>{new Date(row.p.created_at).toLocaleDateString(dayLocale(lang), {
-					day: 'numeric',
-					month: 'short',
-					year: 'numeric'
-				})}</time>
+						year: 'numeric'
+					})}</time>
+					{#if drafts.has('principle', row.p.id)}<DraftPill syncing={drafts.syncing('principle', row.p.id)} />{/if}
+				</div>
 			</div>
 			<!-- sm+: tags share the title line, right-aligned before the ⋮; the
 			comment pill floats in the card corner instead. -->
@@ -698,7 +744,10 @@
 							class="mt-3 w-full resize-none rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 text-base leading-snug text-stone-800 dark:text-stone-200 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-stone-400 dark:focus:border-stone-600 {editFull ? 'min-h-0 flex-1' : 'max-h-[50dvh] min-h-24'}"
 							aria-label="Principle text"
 							value={editText}
-							oninput={(e) => (editText = e.currentTarget.value)}
+							oninput={(e) => {
+								editText = e.currentTarget.value;
+								persistEdit(ep);
+							}}
 							onkeydown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void saveEdit(ep); }}
 						></textarea>
 						<NoteFinder textarea={editField} excludeId={ep.id} />
@@ -708,7 +757,10 @@
 						id="edit-p-video"
 						class="mt-1 w-full rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 text-base text-stone-800 dark:text-stone-200 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-stone-400 dark:focus:border-stone-600"
 						value={editVideo}
-						oninput={(e) => (editVideo = e.currentTarget.value)}
+						oninput={(e) => {
+							editVideo = e.currentTarget.value;
+							persistEdit(ep);
+						}}
 						placeholder="https://www.youtube.com/watch?v=…"
 						inputmode="url"
 					/>
@@ -728,6 +780,27 @@
 				</div>
 			</div>
 		</div>
+		{#if editConflict}
+			<DraftConflictDialog
+				title="Draft from another device"
+				message="Another device saved a newer draft for this principle. Keep your version, or load the other draft?"
+				keepLabel="Keep mine"
+				otherLabel="Use other draft"
+				topmost
+				onKeep={() => drafts.keepLocal('principle', ep.id)}
+				onOther={() => useOtherPrincipleDraft(ep)}
+			/>
+		{:else if editSavedChanged}
+			<DraftConflictDialog
+				title="The principle changed elsewhere"
+				message="The saved principle changed after this draft began. Keep editing your draft, or start from the saved version?"
+				keepLabel="Keep my draft"
+				otherLabel="Use saved"
+				topmost
+				onKeep={() => (editSavedChanged = false)}
+				onOther={() => useSavedPrinciple(ep)}
+			/>
+		{/if}
 	{/if}
 {/if}
 

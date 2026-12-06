@@ -11,6 +11,8 @@
 		entriesLang: Lang;
 		contentWidth: ContentWidth;
 		theme: Theme;
+		notePreview: boolean;
+		onNotePreview: (enabled: boolean) => void;
 		sections: { id: string; label: string }[];
 		motto: string;
 		onSave: (p: { entriesLang: Lang }) => void;
@@ -19,7 +21,7 @@
 		onTheme: (t: Theme) => void;
 		onSaveMotto: (value: string) => Promise<void>;
 	};
-	let { entriesLang, contentWidth, theme, sections, motto, onSave, onWidth, onSections, onTheme, onSaveMotto }: Props = $props();
+	let { entriesLang, contentWidth, theme, sections, motto, notePreview, onNotePreview, onSave, onWidth, onSections, onTheme, onSaveMotto }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let el = $state<Lang>(entriesLang);
@@ -118,6 +120,14 @@
 <p class="mt-1.5 text-[11px] leading-snug text-stone-400 dark:text-stone-500">
 	Light or dark, or follow your device setting. Changes apply at once. System follows changes while the app is open.
 </p>
+
+<div class="mt-4 border-t border-stone-200 dark:border-stone-800 pt-4">
+	<label class="flex items-center gap-2 text-xs font-medium text-stone-600 dark:text-stone-300">
+		<input type="checkbox" checked={notePreview} onchange={(event) => onNotePreview(event.currentTarget.checked)} />
+		Show note editor preview by default
+	</label>
+	<p class="mt-1.5 text-[11px] leading-snug text-stone-400 dark:text-stone-500">Desktop only. You can also show or hide it while editing.</p>
+</div>
 
 <div class="mt-4 border-t border-stone-200 dark:border-stone-800 pt-4">
 	<p class="mb-1 block text-xs font-medium text-stone-500 dark:text-stone-400">Entries language</p>

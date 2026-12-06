@@ -1,7 +1,8 @@
 /**
  * Apply pending schema migrations to every journal in the registry.
  *
- * Development opens the active journal and migrates it automatically. A
+ * Stop the dev server before you run this. Development refuses to open a
+ * journal with pending migrations; it prints this command instead. A
  * production deployment can run this before starting the new build so that
  * every journal is ready even if only one of them is opened at a time.
  *

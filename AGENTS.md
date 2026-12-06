@@ -36,7 +36,7 @@
 - A green build is not proof that a build exists. Check the output file, not only the exit code.
 - At the end of every important task, or upon making an error and correcting it, you MUST update the `docs/lessons-learned.md` file.
 - If you create a new tool like, for example, `yt-search.mjs`, document it in a `docs/TOOLS.md` file.
-- Layout and design decisions live in `docs/DESIGN.md`. Consult it before changing page widths, spacing, colors, typography or component sizes.
+- UI standards and layout decisions live in `docs/DESIGN.md`. Consult it before adding or changing controls, comment buttons, collapsible sections, page widths, spacing, colors, typography or component sizes. Reuse the documented patterns.
 - New skills go into `.agents`, not `.opencode` and not `.claude`.
 - Avoid assuming things as much as possible (while still being effective); when in doubt, verify or ask. Especially on important implementations.
 - Read the installed source before asserting how a dependency behaves. `node_modules/@sveltejs/kit/src/core/config/options.js` settled a question that three wrong assumptions could not.
@@ -46,8 +46,10 @@
 
 ## Database schema changes
 - Add a new numbered migration to `src/lib/platform/migrations.ts`. Never edit a migration that has already run on a journal.
-- The active journal migrates automatically when the app opens it after restart. New journals run every migration when created.
-- This is not a hot migration. Before you deploy a schema change, stop the old server, run `pnpm run db:migrate:all`, and then start the new build. The command applies pending migrations to every journal in `data/registry.db`.
+- **Never add or edit a migration while `pnpm dev` or any process has the journal open.** Vite reloads the server modules, and the live app starts the new migration in place. On 5 Dec 2026 this put the active journal into `disk I/O error` and blocked every request until the process restarted.
+- Required order for any schema change: stop the dev server, add the migration, run `pnpm run db:migrate:all`, then start the app. A running dev server must not migrate the active journal.
+- In production, the active journal migrates automatically when the app opens it after a restart. New journals run every migration when created. The dev server refuses to open an older journal: it returns an actionable error instead of migrating.
+- If `/api/journal` returns 503 with `disk I/O error` after a migration edit: stop the server at once. Copy `journal.db` and `journal.db-wal` aside. Do not run a second process, `VACUUM`, or another migration against the live file. Check `pragma integrity_check` on the copy, then start the app once.
 - `db:migrate:all` writes a backup under `data/backups/<journal-id>/` before changing each journal and updates `journals.schema_version` in the registry. It keeps the five newest backups.
 - If a journal is newer than the app, the command fails. Stop and update the app; do not force the migration.
 - Restore and onboarding also run migrations. A failed restore must not activate a new journal.

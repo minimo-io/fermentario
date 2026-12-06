@@ -206,6 +206,15 @@ function openRecord(record: JournalRecord): JournalHandle {
 		db.pragma('journal_mode = WAL');
 		db.pragma('foreign_keys = ON');
 		db.pragma('busy_timeout = 5000');
+		const currentVersion = getSchemaVersion(db);
+		if (import.meta.env?.DEV && currentVersion < LATEST_SCHEMA_VERSION) {
+			// A migration edit during `pnpm dev` reloads this module and would
+			// otherwise alter the live journal under the running process.
+			throw new JournalUnavailableError(
+				`This journal is at schema v${currentVersion}, but the app expects v${LATEST_SCHEMA_VERSION}. ` +
+					'Stop the dev server, run `pnpm run db:migrate:all`, then start it again.'
+			);
+		}
 		const version = runMigrations(db, {
 			beforeMigrate: (from, to) => {
 				backupBeforeMigrate(db, record.id, from, to);

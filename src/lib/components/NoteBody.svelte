@@ -7,6 +7,8 @@
 	import { renderNoteContent } from '$lib/note-links';
 	import { createNoteFold } from '$lib/note-fold.svelte';
 	import type { Note } from '$lib/types';
+	import { onMount, tick } from 'svelte';
+	import { showToast } from '$lib/toast.svelte';
 
 	// ONE rendering of a note for the note rows and the two note pages: admin
 	// list, admin note page, public note page. Fixed order everywhere:
@@ -18,6 +20,7 @@
 		note: Note;
 		variant?: 'row' | 'page';
 		publicUi?: boolean;
+		preview?: boolean;
 		showCover?: boolean;
 		removableTags?: boolean;
 		onRemoveTag?: (tag: string) => void;
@@ -27,13 +30,53 @@
 		note,
 		variant = 'row',
 		publicUi = false,
+		preview = false,
 		showCover = true,
 		removableTags = false,
 		onRemoveTag
 	}: Props = $props();
 
 	const fold = createNoteFold();
-	const html = $derived(renderNoteContent(note.content, note.linkedNotes, { publicUi }));
+	const html = $derived(renderNoteContent(note.content, note.linkedNotes, { publicUi, headings: variant === 'page' && !preview, noteId: preview ? undefined : note.id }));
+
+	function headingActions(node: HTMLElement) {
+		const click = async (event: MouseEvent) => {
+			const button = (event.target as Element).closest<HTMLButtonElement>('.heading-copy');
+			if (!button || !node.contains(button)) return;
+			event.preventDefault();
+			const url = new URL(`${publicUi ? '/notes' : '/admin/notes'}/${encodeURIComponent(note.id)}`, window.location.origin);
+			url.hash = button.dataset.heading ?? '';
+			try {
+				await navigator.clipboard.writeText(url.href);
+				showToast('Heading link copied.', 'success');
+			} catch {
+				showToast('Could not copy the heading link.');
+			}
+		};
+		node.addEventListener('click', click);
+		return { destroy: () => node.removeEventListener('click', click) };
+	}
+
+	onMount(() => {
+		if (variant !== 'page' || preview) return;
+		const openHeading = async () => {
+			let id: string;
+			try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+			if (!id) return;
+			await tick();
+			const heading = fold.textEls[note.id]?.querySelector<HTMLElement>('[id]');
+			const target = Array.from(fold.textEls[note.id]?.querySelectorAll<HTMLElement>('[id]') ?? []).find((el) => el.id === id);
+			if (!heading || !target) return;
+			if (fold.collapsed[note.id]) {
+				await fold.toggle(note.id);
+				await tick();
+			}
+			target.scrollIntoView({ block: 'start' });
+		};
+		void openHeading();
+		window.addEventListener('hashchange', openHeading);
+		return () => window.removeEventListener('hashchange', openHeading);
+	});
 </script>
 
 {#if note.coverId && showCover}
@@ -52,7 +95,7 @@
 	<div class="mb-1.5"><NoteLinkPills links={note.linkedNotes ?? []} {publicUi} /></div>
 {/if}
 
-{#if fold.collapsed[note.id] || fold.foldable[note.id]}
+{#if !preview && (fold.collapsed[note.id] || fold.foldable[note.id])}
 	<div
 		bind:this={fold.foldEls[note.id]}
 		class="transition-[max-height] duration-[180ms] ease-out motion-reduce:transition-none {fold.maxHeights[note.id] !== undefined || fold.collapsed[note.id]
@@ -79,8 +122,9 @@
 				/>
 			</button>
 			<div
+				use:headingActions
 				bind:this={fold.textEls[note.id]}
-				class="note-markdown min-w-0 flex-1 whitespace-pre-wrap text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''} {fold.collapsed[
+				class="note-markdown min-w-0 flex-1 whitespace-normal text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''} {fold.collapsed[
 					note.id
 				] && !fold.unclamped[note.id]
 					? 'line-clamp-1'
@@ -92,11 +136,15 @@
 	</div>
 {:else}
 	<div
+		use:headingActions
 		bind:this={fold.textEls[note.id]}
-		class="note-markdown whitespace-pre-wrap text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''}">{@html html}</div>
+		class="note-markdown whitespace-normal text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''}">{@html html}</div>
 {/if}
 
 <style>
+	/* Preserve line breaks in paragraph text, not the formatting newlines
+	   emitted between Markdown block and list elements. */
+	:global(.note-markdown p) { white-space: pre-line; }
 	:global(.note-markdown > * + *) {
 		margin-top: 0.65em;
 	}
@@ -113,6 +161,21 @@
 	:global(.note-markdown h1) { font-size: 1.45em; }
 	:global(.note-markdown h2) { font-size: 1.3em; }
 	:global(.note-markdown h3) { font-size: 1.15em; }
+	:global(.note-markdown .heading-copy) {
+		margin-left: 0.25em;
+		color: #78716c;
+		opacity: 0;
+	}
+	:global(.note-markdown h1:hover .heading-copy),
+	:global(.note-markdown h2:hover .heading-copy),
+	:global(.note-markdown h3:hover .heading-copy),
+	:global(.note-markdown h4:hover .heading-copy),
+	:global(.note-markdown h5:hover .heading-copy),
+	:global(.note-markdown h6:hover .heading-copy),
+	:global(.note-markdown .heading-copy:focus-visible) { opacity: 1; }
+	@media (hover: none) {
+		:global(.note-markdown .heading-copy) { opacity: 1; }
+	}
 	:global(.note-markdown ul) { list-style: disc; padding-left: 1.5em; }
 	:global(.note-markdown ol) { list-style: decimal; padding-left: 1.5em; }
 	:global(.note-markdown li + li) { margin-top: 0.2em; }

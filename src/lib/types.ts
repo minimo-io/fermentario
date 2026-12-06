@@ -39,6 +39,10 @@ export interface Note {
 	video?: string;
 	published?: boolean;
 	monospace?: boolean;
+	/** False when the note's comment thread is closed to new comments. */
+	commentsEnabled?: boolean;
+	/** The text exactly as typed, hashtags included. */
+	rawContent?: string;
 	coverId?: string | null;
 	commentCount?: number;
 	linkedNotes?: LinkRef[];

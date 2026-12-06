@@ -24,6 +24,7 @@
 				onDelete={n.onDeleteNote}
 				onFeature={n.onFeatureNote}
 				onPublish={n.onPublishNote}
+				onToggleComments={n.onToggleComments}
 				onToggleMonospace={n.onToggleMonospace}
 				onLoadMore={n.onLoadMore}
 				hasMore={false}
@@ -55,9 +56,11 @@
 	</div>
 	<Timeline
 		notes={n.notes}
+		comments={n.comments}
 		onDelete={n.onDeleteNote}
 		onFeature={n.onFeatureNote}
 		onPublish={n.onPublishNote}
+		onToggleComments={n.onToggleComments}
 		onToggleMonospace={n.onToggleMonospace}
 		onLoadMore={n.onLoadMore}
 		hasMore={n.hasMore}

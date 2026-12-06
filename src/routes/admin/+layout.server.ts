@@ -1,7 +1,11 @@
 import { getAdminConfig } from '$lib/server/db';
+import { getActiveJournalInfo } from '$lib/server/journal-store';
 
-/** The reminder is server-loaded so the admin shell renders it on the first
- *  paint. Theme, width and language stay browser preferences. */
+/** The reminder and the active journal id are server-loaded so the shell can
+ *  start draft recovery on the first paint. */
 export function load() {
-	return { adminConfig: getAdminConfig() };
+	return {
+		adminConfig: getAdminConfig(),
+		journalId: getActiveJournalInfo()?.id ?? ''
+	};
 }

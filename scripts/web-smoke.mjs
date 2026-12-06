@@ -160,8 +160,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 47) {
-		console.error('The legacy import did not register an active v47 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 52) {
+		console.error('The legacy import did not register an active v52 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -667,6 +667,37 @@ await api('DELETE /api/notes/[id] again', `/api/notes/${id}`, { method: 'DELETE'
 // The fixture has notes only. Create one row in every other section so a
 // restore that silently skips a table fails the checks below.
 const noteIdForComment = page1.body.notes[0].id;
+
+// Draft writes use a version check: a second device must not replace or
+// delete the first device's draft without resolving the conflict.
+const journalForDraft = await (await fetch(`${base}/api/journal`)).json();
+const draftPayload = {
+	journalId: journalForDraft.journal.id,
+	kind: 'note',
+	itemId: noteIdForComment,
+	base: { content: 'saved version' },
+	values: { content: 'unsaved version' },
+	expectedVersion: null,
+	device: 'smoke-device'
+};
+const createdDraft = await fetch(`${base}/api/drafts`, json(draftPayload, 'PUT'));
+if (createdDraft.status !== 200) throw new Error(`Draft creation failed: ${createdDraft.status}`);
+const { version: draftVersion } = await createdDraft.json();
+const draftList = await (await fetch(`${base}/api/drafts`)).json();
+const listedDraft = draftList.drafts.find(
+	(draft) => draft.itemId === noteIdForComment && draft.version === draftVersion
+);
+if (!listedDraft) throw new Error('Saved draft was not returned');
+if (listedDraft.device !== 'smoke-device') throw new Error('Saved draft lost its device id');
+const conflictingDraft = await fetch(`${base}/api/drafts`, json(draftPayload, 'PUT'));
+if (conflictingDraft.status !== 409) throw new Error('A stale draft write was not rejected');
+const conflictingDraftBody = await conflictingDraft.json();
+if (conflictingDraftBody.device !== 'smoke-device' || !conflictingDraftBody.values)
+	throw new Error('A rejected draft did not return the competing draft');
+const conflictingDelete = await fetch(`${base}/api/drafts`, json({ ...draftPayload, expectedVersion: 'stale' }, 'DELETE'));
+if (conflictingDelete.status !== 409) throw new Error('A stale draft deletion was not rejected');
+const deletedDraft = await fetch(`${base}/api/drafts`, json({ ...draftPayload, expectedVersion: draftVersion }, 'DELETE'));
+if (deletedDraft.status !== 200) throw new Error('Draft deletion failed');
 const flagged = await api(
 	'PATCH /api/notes/[id] featured+video',
 	`/api/notes/${noteIdForComment}`,
@@ -1211,6 +1242,32 @@ must(
 );
 
 // --- Library ---------------------------------------------------------------
+// Exercise bookmarks in the isolated fixture, not the live journal.
+const bookmarkRequest = (path, method = 'GET', body) => fetch(`${base}${path}`, {
+	method, headers: { origin: base, ...(body ? { 'content-type': 'application/json' } : {}) },
+	...(body ? { body: JSON.stringify(body) } : {})
+});
+const bookmarkAdded = await bookmarkRequest('/api/bookmarks', 'POST', { url: 'https://example.com/article', title: 'Reading test', description: 'A test' });
+if (bookmarkAdded.status !== 201) throw new Error('Bookmark creation failed');
+const bookmarkId = (await bookmarkAdded.json()).bookmark.id;
+const metadataUpdate = await bookmarkRequest(`/api/bookmarks/${bookmarkId}`, 'PATCH', { metadata: { url: 'https://example.com/article', title: 'Fetched title', description: 'Fetched description', favicon: 'https://example.com/favicon.ico' } });
+if (!metadataUpdate.ok) throw new Error('Bookmark metadata update failed');
+const withMetadata = await (await bookmarkRequest('/api/bookmarks')).json();
+const updatedBookmark = withMetadata.bookmarks.find((b) => b.id === bookmarkId);
+if (updatedBookmark?.title !== 'Reading test' || updatedBookmark?.description !== 'A test' || updatedBookmark?.favicon !== 'https://example.com/favicon.ico') throw new Error('Bookmark metadata overwrote user text or failed to fill missing fields');
+if ((await bookmarkRequest(`/api/bookmarks/${bookmarkId}`, 'PATCH', { metadata: { url: 'https://example.com/other', title: 'Wrong' } })).status !== 404) throw new Error('Stale bookmark metadata was accepted');
+const commentAdded = await bookmarkRequest(`/api/bookmarks/${bookmarkId}/comments`, 'POST', { content: 'Reading note' });
+if (commentAdded.status !== 201) throw new Error('Bookmark comment creation failed');
+const bookmarkCommentId = (await commentAdded.json()).comment.id;
+if (!(await bookmarkRequest(`/api/bookmarks/${bookmarkId}/comments/${bookmarkCommentId}`, 'PATCH', { content: 'Edited note' })).ok) throw new Error('Bookmark comment edit failed');
+if (!(await bookmarkRequest(`/api/bookmarks/${bookmarkId}`, 'PATCH', { read: true })).ok) throw new Error('Bookmark status update failed');
+const bookmarkRows = await (await bookmarkRequest('/api/bookmarks')).json();
+if (!bookmarkRows.bookmarks.some((b) => b.id === bookmarkId && b.is_read === 1 && b.comment_count === 1)) throw new Error('Bookmark state did not persist');
+const localMetadata = await bookmarkRequest('/api/bookmarks/metadata', 'POST', { url: 'http://127.0.0.1/' });
+if (localMetadata.status !== 422) throw new Error('Private metadata address was not rejected');
+if (!(await bookmarkRequest(`/api/bookmarks/${bookmarkId}`, 'DELETE')).ok) throw new Error('Bookmark deletion failed');
+const deletedComments = await (await bookmarkRequest(`/api/bookmarks/${bookmarkId}/comments`)).json();
+if (deletedComments.comments.length) throw new Error('Bookmark comments did not cascade on deletion');
 // The API validates the zip magic and rejects a DRM marker, then stores the
 // bytes verbatim. The EPUB parse itself is browser-only (epub.js), so a
 // synthetic byte string is the honest smoke payload.

@@ -3,11 +3,12 @@
 	import { fade, slide } from 'svelte/transition';
 	import { BACKDROP_MS, motionMs } from '$lib/motion';
 	import { datetimeLocalTimestamp, datetimeLocalValue } from '$lib/datetime';
-	import { splitHashtags, withTrailingHashtags } from '$lib/hashtags';
-	import { youTubeWatchUrl } from '$lib/youtube';
+	import { noteEditorText, splitHashtags } from '$lib/hashtags';
+	import { extractYouTubeId, youTubeWatchUrl } from '$lib/youtube';
 	import { fileToPhotoUrl } from '$lib/stock-photo';
 	import NoteFinder from '$lib/components/NoteFinder.svelte';
 	import TagFinder from '$lib/components/TagFinder.svelte';
+	import NoteBody from '$lib/components/NoteBody.svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
@@ -20,37 +21,66 @@
 		content: string;
 		video: string;
 		coverId: string | null;
+		/** Restored draft values, when the page reopened a saved draft. */
+		initialDate?: string;
+		initialCover?: string | null | undefined;
 		onTitle: (value: string) => void;
 		onContent: (value: string) => void;
 		onVideo: (value: string) => void;
+		/** Date and cover changes, so the route can keep the draft current. */
+		onDraft?: (fields: { date: string; cover: string | null | undefined }) => void;
 		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string) => Promise<void>;
 		onCancel: () => void;
 	};
-	let { note, title, content, video, coverId, onTitle, onContent, onVideo, onSave, onCancel }: Props = $props();
+	let {
+		note,
+		title,
+		content,
+		video,
+		coverId,
+		initialDate,
+		initialCover,
+		onTitle,
+		onContent,
+		onVideo,
+		onDraft,
+		onSave,
+		onCancel
+	}: Props = $props();
 
 	let saving = $state(false);
 	let error = $state('');
 	let textarea = $state<HTMLTextAreaElement | null>(null);
 	let mobile = $state(true);
+	let previewOpen = $state(false);
+	let mobilePreviewOpen = $state(false);
 	let detailsOpen = $state(false);
 	// svelte-ignore state_referenced_locally
-	let dateValue = $state(datetimeLocalValue(note.created_at));
+	let dateValue = $state(initialDate ?? datetimeLocalValue(note.created_at));
 	let maxDate = $state(datetimeLocalValue(Date.now()));
 	// svelte-ignore state_referenced_locally
-	let coverPreview = $state<string | null>(coverId ? `/api/notes/photos/${coverId}` : null);
-	let coverData = $state<string | null | undefined>(undefined);
+	// svelte-ignore state_referenced_locally
+	let coverPreview = $state<string | null>(
+		initialCover === undefined ? (coverId ? `/api/notes/photos/${coverId}` : null) : initialCover
+	);
+	// svelte-ignore state_referenced_locally
+	let coverData = $state<string | null | undefined>(initialCover);
 	const pendingTags = $derived(splitHashtags(content).tags);
 	const empty = $derived(splitHashtags(content).content.trim().length === 0);
 	const originalDate = $derived(datetimeLocalValue(note.created_at));
 	const unchanged = $derived(
 		title.trim() === (note.title ?? '').trim() &&
-		content.trim() === withTrailingHashtags(note.content, note.tags).trim() &&
+		content.trim() === noteEditorText(note.content, note.rawContent, note.tags).trim() &&
 		video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') &&
 		dateValue === originalDate &&
 		coverData === undefined
 	);
 
 	onMount(() => {
+		try {
+			const config = JSON.parse(localStorage.getItem('fermentario.config') ?? '{}');
+			previewOpen = config.notePreview === true;
+		} catch {}
 		const query = window.matchMedia('(min-width: 640px)');
 		const update = () => {
 			mobile = !query.matches;
@@ -78,9 +108,14 @@
 			coverData = await fileToPhotoUrl(file);
 			coverPreview = coverData;
 			error = '';
+			notifyDraft();
 		} catch {
 			error = 'Could not read the image.';
 		}
+	}
+
+	function notifyDraft() {
+		onDraft?.({ date: dateValue, cover: coverData });
 	}
 
 	function toggleDetails() {
@@ -96,6 +131,7 @@
 	function removeCover() {
 		coverData = null;
 		coverPreview = null;
+		notifyDraft();
 	}
 
 	async function save() {
@@ -116,6 +152,13 @@
 
 	function onKeydown(event: KeyboardEvent) {
 		if (event.isComposing) return;
+		if (mobilePreviewOpen) {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				mobilePreviewOpen = false;
+			}
+			return;
+		}
 		if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
 			void save();
@@ -138,12 +181,18 @@
 			onclick={onCancel}
 			disabled={saving}
 		><X class="h-3.5 w-3.5" /> Back to note</button>
+		<div class="flex items-center gap-2">
+			<button type="button" aria-pressed={mobile ? undefined : previewOpen} aria-haspopup={mobile ? 'dialog' : undefined} onclick={() => { if (mobile) mobilePreviewOpen = true; else previewOpen = !previewOpen; }}
+				class="min-h-10 rounded-full border border-stone-300 px-4 py-1.5 text-xs font-medium text-stone-600 dark:border-stone-700 dark:text-stone-300">
+				{mobile ? 'Preview' : previewOpen ? 'Hide preview' : 'Show preview'}
+			</button>
 		<button
 			type="button"
 			class="min-h-10 rounded-full bg-stone-900 px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50 dark:bg-stone-700"
 			onclick={() => void save()}
 			disabled={saving || empty || unchanged}
 		>{saving ? 'Saving…' : 'Save'}</button>
+		</div>
 	</div>
 
 	<button
@@ -177,7 +226,10 @@
 				aria-label="Note date and time"
 				title="Leave empty to use the current time"
 				class="min-w-0 max-w-[11rem] bg-transparent text-base text-stone-600 outline-none dark:text-stone-300"
-				oninput={(event) => (dateValue = event.currentTarget.value)}
+				oninput={(event) => {
+					dateValue = event.currentTarget.value;
+					notifyDraft();
+				}}
 			/>
 		</label>
 			</div>
@@ -221,7 +273,8 @@
 	{#if error}
 		<p class="mx-auto mt-2 w-full max-w-2xl px-6 text-xs text-rose-500 dark:text-rose-400" role="alert">{error}</p>
 	{/if}
-	<div class="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
+	<div class="mx-auto flex min-h-0 w-full flex-1 gap-6 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 {!mobile && previewOpen ? 'max-w-6xl' : 'max-w-2xl'}">
+		<div class="relative flex min-h-0 min-w-0 flex-1">
 		<textarea
 			bind:this={textarea}
 			class="h-full w-full resize-none bg-transparent text-base leading-relaxed text-stone-800 outline-none dark:text-stone-200 {note.monospace ? 'font-mono' : ''}"
@@ -232,5 +285,38 @@
 		></textarea>
 		<NoteFinder {textarea} excludeId={note.id} />
 		<TagFinder {textarea} />
+		</div>
+		{#if !mobile && previewOpen}
+			<section aria-label="Note preview" class="min-w-0 flex-1 overflow-y-auto rounded-2xl border border-stone-200 bg-stone-50 p-4 dark:border-stone-800 dark:bg-stone-950">
+				<h2 class="mb-3 text-xs font-medium text-stone-500 dark:text-stone-400">Preview</h2>
+				{@render previewContent()}
+			</section>
+		{/if}
 	</div>
 </div>
+
+{#snippet previewContent()}
+	{#if coverPreview}<img src={coverPreview} alt="Note cover" class="mb-3 max-h-48 w-full rounded-xl object-cover" />{/if}
+	<NoteBody note={{ ...note, id: `preview-${note.id}`, title, content: splitHashtags(content).content, tags: pendingTags, video: extractYouTubeId(video) ?? '', coverId: null }} variant="page" preview />
+{/snippet}
+
+{#if mobile && mobilePreviewOpen}
+	<div
+		class="fixed inset-0 z-[60] grid place-items-center bg-stone-900/40 p-4 backdrop-blur-md dark:bg-black/60"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Note preview"
+		tabindex="-1"
+		onclick={(event) => { if (event.target === event.currentTarget) mobilePreviewOpen = false; }}
+		onkeydown={() => {}}
+		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
+	>
+		<section class="flex max-h-[85dvh] w-full max-w-2xl flex-col rounded-2xl bg-white p-5 shadow-xl dark:bg-stone-900">
+			<header class="mb-4 flex items-center justify-between gap-2">
+				<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Preview</h2>
+				<button type="button" aria-label="Close preview" class="grid h-9 w-9 place-items-center rounded-full text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800" onclick={() => (mobilePreviewOpen = false)}><X class="h-4 w-4" /></button>
+			</header>
+			<div class="min-h-0 overflow-y-auto">{@render previewContent()}</div>
+		</section>
+	</div>
+{/if}

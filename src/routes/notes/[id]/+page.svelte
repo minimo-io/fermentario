@@ -124,16 +124,20 @@
 		<section class="mt-6" aria-label="Comments on this note">
 			<div class="mb-1 flex items-center justify-between gap-2">
 				<h2 class="text-xs font-medium uppercase tracking-widest text-stone-400 dark:text-stone-500">Comments</h2>
-				<button
-					type="button"
-					class="inline-flex items-center gap-1 rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					aria-haspopup="dialog"
-					onclick={() => (addingComment = true)}
-				><MessageCircle class="h-3.5 w-3.5" /> Add comment</button>
+				{#if note.commentsEnabled === false}
+					<span class="rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-xs font-medium text-stone-400 dark:text-stone-500" title="New comments are disabled for this note">Comments closed</span>
+				{:else}
+					<button
+						type="button"
+						class="inline-flex items-center gap-1 rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+						aria-haspopup="dialog"
+						onclick={() => (addingComment = true)}
+					><MessageCircle class="h-3.5 w-3.5" /> Add comment</button>
+				{/if}
 			</div>
 			{#if comments.length === 0}
 				<p class="rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 px-4 py-6 text-center text-sm text-stone-500 dark:text-stone-400">
-					No comments yet.
+					{note.commentsEnabled === false ? 'Comments are closed on this note.' : 'No comments yet.'}
 				</p>
 			{:else}
 				<ul class="space-y-2">

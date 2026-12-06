@@ -2,11 +2,16 @@
 	import { goto } from '$app/navigation';
 	import type { Book } from '$lib/types';
 	import FixedBottomBar from '$lib/components/FixedBottomBar.svelte';
+	import LibraryBookmarks from '$lib/components/LibraryBookmarks.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import BookmarkPlus from '@lucide/svelte/icons/bookmark-plus';
+	import { slide } from 'svelte/transition';
+	import { motionMs } from '$lib/motion';
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { dayLocale } from '$lib/dates';
@@ -19,6 +24,8 @@
 
 	let books = $state<Book[]>([]);
 	let uploading = $state(false);
+	let addingBookmark = $state(false);
+	let actionsExpanded = $state(false);
 	let confirming = $state<Book | null>(null);
 	let pickEl: HTMLInputElement | null = null;
 
@@ -93,6 +100,8 @@
 </script>
 
 <div class="mx-auto {widthClass} px-2 sm:px-6">
+	<LibraryBookmarks bind:adding={addingBookmark} />
+	<h2 class="mb-2 text-xs font-medium uppercase tracking-widest text-stone-400 dark:text-stone-500">Books</h2>
 	<ul class="space-y-2">
 		{#each books as b (b.id)}
 			<li class="relative rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-4 py-2.5">
@@ -137,12 +146,31 @@
 <input type="file" accept=".epub,application/epub+zip" class="hidden" bind:this={pickEl} onchange={() => void pickAndUpload()} />
 
 <FixedBottomBar {widthClass}>
+	<div class="min-w-0 flex-1">
+		{#if actionsExpanded}
+			<div id="library-extra-actions" transition:slide={{ duration: motionMs(180) }}>
+				<button
+					type="button"
+					class="mb-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-stone-200 px-4 py-2 text-sm font-medium text-stone-800 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
+					onclick={() => (addingBookmark = true)}
+				><BookmarkPlus class="h-4 w-4" /> Add bookmark</button>
+			</div>
+		{/if}
+		<button
+			type="button"
+			class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-sm font-medium whitespace-nowrap text-white disabled:opacity-60"
+			disabled={uploading}
+			onclick={() => pickEl?.click()}
+		>{#if uploading}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Upload class="h-4 w-4" />{/if} {uploading ? 'Uploading…' : 'Upload EPUB'}</button>
+	</div>
 	<button
 		type="button"
-		class="flex min-h-11 w-full flex-1 items-center justify-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-sm font-medium whitespace-nowrap text-white disabled:opacity-60"
-		disabled={uploading}
-		onclick={() => pickEl?.click()}
-	>{#if uploading}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Upload class="h-4 w-4" />{/if} {uploading ? 'Uploading…' : 'Upload EPUB'}</button>
+		class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-stone-800"
+		aria-expanded={actionsExpanded}
+		aria-controls={actionsExpanded ? 'library-extra-actions' : undefined}
+		aria-label={actionsExpanded ? 'Hide library actions' : 'Show library actions'}
+		onclick={() => (actionsExpanded = !actionsExpanded)}
+	><ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {actionsExpanded ? 'rotate-180' : ''}" /></button>
 </FixedBottomBar>
 
 {#if confirming}

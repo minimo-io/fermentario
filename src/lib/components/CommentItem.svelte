@@ -47,11 +47,29 @@
 		content: string;
 		date: string;
 		pinned: boolean;
+		targeted?: boolean;
 		onPin?: () => void;
 		onEdit?: () => void;
 		onDelete?: () => void;
 	};
-	let { id, content, date, pinned, onPin, onEdit, onDelete }: Props = $props();
+	let { id, content, date, pinned, targeted = false, onPin, onEdit, onDelete }: Props = $props();
+	let row: HTMLLIElement;
+	let highlighted = $state(false);
+
+	$effect(() => {
+		if (!targeted) return;
+		const frame = requestAnimationFrame(() => {
+			row.focus({ preventScroll: true });
+			row.scrollIntoView({ behavior: motionMs(1) ? 'smooth' : 'instant', block: 'center' });
+			highlighted = true;
+		});
+		const timer = setTimeout(() => highlighted = false, 3000);
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+			highlighted = false;
+		};
+	});
 
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -154,7 +172,7 @@
 	}
 </script>
 
-<li class="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-4 py-2.5">
+<li bind:this={row} tabindex="-1" class="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-4 py-2.5 {highlighted ? 'ring-2 ring-emerald-500' : ''}">
 	<div
 		bind:this={foldEl}
 		class="transition-[max-height] duration-[180ms] ease-out motion-reduce:transition-none {maxHeight !== undefined || (foldable && collapsed && !unclamped) ? 'overflow-hidden' : ''}"

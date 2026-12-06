@@ -1,3 +1,8 @@
+// STOP. Do not add or edit a migration while `pnpm dev` is running.
+// Vite reloads this module and the live app runs the new migration against
+// the open journal. On 5 Dec 2026 that caused `disk I/O error` and blocked
+// every request. Stop the server, edit, run `pnpm run db:migrate:all`, then
+// start again. The dev server now refuses to migrate an older journal.
 import type { SqlDb } from './sqlite.ts';
 import { SCHEMA } from './journal.ts';
 import { splitTimeEntryHashtags } from '../hashtags.ts';
@@ -1041,6 +1046,69 @@ const todoGroupSlugs: Migration = {
 	}
 };
 
+/** Unsaved editor drafts are independent of published and saved content. */
+const editorDrafts: Migration = {
+	version: 48,
+	name: 'editor-drafts',
+	up(db) {
+		db.exec(`CREATE TABLE IF NOT EXISTS editor_drafts (
+			kind TEXT NOT NULL CHECK (kind IN ('note', 'principle', 'task')),
+			item_id TEXT NOT NULL,
+			base TEXT NOT NULL,
+			values_json TEXT NOT NULL,
+			version TEXT NOT NULL,
+			updated_at INTEGER NOT NULL,
+			PRIMARY KEY (kind, item_id)
+		)`);
+	}
+};
+
+/** Which browser wrote a draft, so the same device's offline edit is not
+ *  mistaken for a competing one. */
+const editorDraftDevice: Migration = {
+	version: 49,
+	name: 'editor-draft-device',
+	up(db) {
+		addColumn(db, 'editor_drafts', 'device', "TEXT NOT NULL DEFAULT ''");
+	}
+};
+
+/** A note can close its comment thread without losing existing comments. */
+const noteCommentsEnabled: Migration = {
+	version: 50,
+	name: 'note-comments-enabled',
+	up(db) {
+		addColumn(db, 'notes', 'comments_enabled', 'INTEGER NOT NULL DEFAULT 1');
+	}
+};
+
+/** The note text exactly as typed, hashtags included. `content` stays the
+ *  hashtag-free body, so display and search do not change. The editor reads
+ *  `raw_content` so tags keep the position the user gave them. */
+const noteRawContent: Migration = {
+	version: 51,
+	name: 'note-raw-content',
+	up(db) {
+		addColumn(db, 'notes', 'raw_content', "TEXT NOT NULL DEFAULT ''");
+	}
+};
+
+const libraryBookmarks: Migration = {
+	version: 52,
+	name: 'library-bookmarks',
+	up(db) {
+		db.exec(`CREATE TABLE IF NOT EXISTS library_bookmarks (
+			id TEXT PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+			description TEXT NOT NULL DEFAULT '', favicon TEXT NOT NULL DEFAULT '',
+			is_read INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS library_bookmark_comments (
+			id TEXT PRIMARY KEY, bookmark_id TEXT NOT NULL REFERENCES library_bookmarks(id) ON DELETE CASCADE,
+			content TEXT NOT NULL, created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0
+		);`);
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1088,7 +1156,12 @@ export const MIGRATIONS: Migration[] = [
 	removeQuickNote,
 	removeAiData,
 	noteMonospace,
-	todoGroupSlugs
+	todoGroupSlugs,
+	editorDrafts,
+	editorDraftDevice,
+	noteCommentsEnabled,
+	noteRawContent,
+	libraryBookmarks
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

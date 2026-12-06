@@ -2,7 +2,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import Minimize2 from '@lucide/svelte/icons/minimize-2';
-	import { splitHashtags, withTrailingHashtags } from '$lib/hashtags';
+	import { noteEditorText, splitHashtags } from '$lib/hashtags';
 	import { datetimeLocalTimestamp, datetimeLocalValue } from '$lib/datetime';
 	import { BACKDROP_MS, PANEL_MS, PANEL_Y, motionMs } from '$lib/motion';
 	import { youTubeWatchUrl } from '$lib/youtube';
@@ -43,7 +43,7 @@
 	const maxNoteDate = datetimeLocalValue(Date.now());
 
 	const originalDate = $derived(datetimeLocalValue(note.created_at));
-	const unchanged = $derived(title.trim() === (note.title ?? '').trim() && content.trim() === withTrailingHashtags(note.content, note.tags).trim() && video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') && noteDate === originalDate && coverData === undefined);
+	const unchanged = $derived(title.trim() === (note.title ?? '').trim() && content.trim() === noteEditorText(note.content, note.rawContent, note.tags).trim() && video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') && noteDate === originalDate && coverData === undefined);
 	const empty = $derived(splitHashtags(content).content.trim().length === 0);
 
 	async function pickCover(e: Event) {

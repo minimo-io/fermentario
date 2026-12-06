@@ -1,7 +1,7 @@
 import type { SearchHit } from '../search.ts';
 import type { TagCount } from '../tag-cloud.ts';
 import type { SqlDb, SqlValue } from './sqlite';
-import { splitHashtags } from '../hashtags.ts';
+import { removeHashtagToken, splitHashtags } from '../hashtags.ts';
 import { SLOGAN } from '../brand.ts';
 import { sanitizeMotto } from '../motto.ts';
 import { uniqueSlug } from '../slug.ts';
@@ -119,6 +119,11 @@ export interface Note {
 	video: string;
 	published: boolean;
 	monospace: boolean;
+	/** False when the note's comment thread is closed to new comments. */
+	commentsEnabled: boolean;
+	/** The text exactly as typed, hashtags included. `content` is the same
+	 *  text with hashtags removed. The editor reads this field. */
+	rawContent: string;
 	/** Cover photo id, when the note has one. */
 	coverId: string | null;
 	tags: string[];
@@ -138,6 +143,8 @@ export interface NoteRow {
 	video: string;
 	published: number;
 	monospace: number;
+	comments_enabled: number | null;
+	raw_content: string | null;
 }
 
 export interface NoteCursor {
@@ -652,6 +659,8 @@ const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef
 	video: r.video ?? '',
 	published: (r.published ?? 0) === 1,
 	monospace: (r.monospace ?? 0) === 1,
+	commentsEnabled: (r.comments_enabled ?? 1) === 1,
+	rawContent: r.raw_content ?? '',
 	coverId,
 	tags,
 	commentCount: comments,
@@ -1505,13 +1514,13 @@ export function createJournal(db: SqlDb) {
 		return map;
 	}
 
-	function createNote(content: string, createdAt: number, cover?: { bytes: Uint8Array; mime: string }): Note {
+	function createNote(content: string, createdAt: number, cover?: { bytes: Uint8Array; mime: string }, rawContent = content): Note {
 		const id = crypto.randomUUID();
 		const now = createdAt;
 		const coverId = cover ? crypto.randomUUID() : null;
 		db.transaction(() => {
-			db.prepare('INSERT INTO notes (id, content, created_at, updated_at) VALUES (?, ?, ?, ?)').run(
-				id, content, now, now
+			db.prepare('INSERT INTO notes (id, content, raw_content, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
+				id, content, rawContent, now, now
 			);
 			db.prepare('INSERT INTO notes_fts (content, note_id) VALUES (?, ?)').run(content, id);
 			if (cover && coverId) {
@@ -1520,7 +1529,7 @@ export function createJournal(db: SqlDb) {
 				);
 			}
 		});
-		return { id, title: '', content, created_at: now, updated_at: now, featured: false, video: '', published: false, monospace: false, coverId, tags: [] };
+		return { id, title: '', content, rawContent, created_at: now, updated_at: now, featured: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
 	}
 
 	function deleteNote(id: string): boolean {
@@ -1535,7 +1544,7 @@ export function createJournal(db: SqlDb) {
 	/** Replace a note's content and optionally its date. `updated_at` always
 	 *  moves past `created_at` so the "edited" marker can rely on a strict
 	 *  comparison. Returns null when the note does not exist. */
-	function updateNote(id: string, content: string, createdAt?: number): Note | null {
+	function updateNote(id: string, content: string, createdAt?: number, rawContent = content): Note | null {
 		const existing = db.prepare('SELECT created_at FROM notes WHERE id = ?').get(id) as
 			| { created_at: number }
 			| undefined;
@@ -1545,8 +1554,9 @@ export function createJournal(db: SqlDb) {
 				? createdAt
 				: existing.created_at;
 		const now = Math.max(Date.now(), created + 1);
-		db.prepare('UPDATE notes SET content = ?, created_at = ?, updated_at = ? WHERE id = ?').run(
+		db.prepare('UPDATE notes SET content = ?, raw_content = ?, created_at = ?, updated_at = ? WHERE id = ?').run(
 			content,
+			rawContent,
 			created,
 			now,
 			id
@@ -1579,6 +1589,13 @@ export function createJournal(db: SqlDb) {
 	/** Publish or unpublish a note. Only the flag changes. */
 	function setNotePublished(id: string, published: boolean): Note | null {
 		const done = db.prepare('UPDATE notes SET published = ? WHERE id = ?').run(published ? 1 : 0, id).changes > 0;
+		if (!done) return null;
+		return getNote(id);
+	}
+
+	/** Open or close the comment thread. Existing comments stay. */
+	function setNoteCommentsEnabled(id: string, enabled: boolean): Note | null {
+		const done = db.prepare('UPDATE notes SET comments_enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id).changes > 0;
 		if (!done) return null;
 		return getNote(id);
 	}
@@ -1697,6 +1714,35 @@ export function createJournal(db: SqlDb) {
 		};
 	}
 
+	/** Page the private timeline by entry time, independent of the parent note's age. */
+	function listTimelinePage(limit: number, before: number | null, beforeId: string | null, publishedOnly: boolean) {
+		const size = Math.max(1, Math.min(100, Math.trunc(limit)));
+		const published = publishedOnly ? 'AND n.published = 1' : '';
+		const cursor = before !== null && beforeId ? 'WHERE (created_at, id) < (?, ?)' : '';
+		const entries = db.prepare(`
+			SELECT * FROM (
+				SELECT n.id, n.created_at, NULL AS note_id, NULL AS content FROM notes n
+				WHERE n.featured = 0 ${published}
+				UNION ALL
+				SELECT c.id, c.created_at, c.note_id, c.content FROM note_comments c
+				JOIN notes n ON n.id = c.note_id WHERE 1 = 1 ${published}
+			) ${cursor} ORDER BY created_at DESC, id DESC LIMIT ?
+		`).all<{ id: string; created_at: number; note_id: string | null; content: string | null }>(
+			...(cursor ? [before, beforeId] : []), size + 1
+		);
+		const page = entries.slice(0, size);
+		const ids = page.filter((e) => e.note_id === null).map((e) => e.id);
+		const rows = ids.length ? db.prepare(`SELECT * FROM notes WHERE id IN (${ids.map(() => '?')})
+			ORDER BY created_at DESC, id DESC`).all<NoteRow>(...ids) : [];
+		const last = page.at(-1);
+		return {
+			notes: withTags(rows),
+			comments: page.filter((e) => e.note_id !== null),
+			hasMore: entries.length > size,
+			nextCursor: last ? { created_at: last.created_at, id: last.id } : null
+		};
+	}
+
 	function countNotesByTag(tag: string): number {
 		return (db
 			.prepare('SELECT COUNT(*) AS c FROM note_tags WHERE tag = ?')
@@ -1719,9 +1765,19 @@ export function createJournal(db: SqlDb) {
 	function removeNoteTag(noteId: string, tag: string): boolean {
 		const clean = tag.trim().toLowerCase();
 		if (!clean) return false;
-		return (
-			db.prepare('DELETE FROM note_tags WHERE note_id = ? AND tag = ?').run(noteId, clean).changes > 0
-		);
+		const done =
+			db.prepare('DELETE FROM note_tags WHERE note_id = ? AND tag = ?').run(noteId, clean).changes > 0;
+		if (done) {
+			const row = db.prepare('SELECT raw_content FROM notes WHERE id = ?').get(noteId) as
+				| { raw_content: string | null }
+				| undefined;
+			const raw = row?.raw_content ?? '';
+			const next = removeHashtagToken(raw, clean);
+			if (next !== raw) {
+				db.prepare('UPDATE notes SET raw_content = ? WHERE id = ?').run(next, noteId);
+			}
+		}
+		return done;
 	}
 
 	// --- To-Do groups and items -------------------------------------------
@@ -5736,12 +5792,14 @@ export function createJournal(db: SqlDb) {
 		getNote,
 		getLatestNote,
 		listNotesPage,
+		listTimelinePage,
 		listNotesLinkingTo,
 		countNotesByTag,
 		setNoteTags,
 		removeNoteTag,
 		setNoteFeatured,
 		setNotePublished,
+		setNoteCommentsEnabled,
 		setNoteCover,
 		removeNoteCover,
 		getNotePhoto,

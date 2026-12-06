@@ -18,6 +18,8 @@
 		voiceURI: string;
 		contentWidth: ContentWidth;
 		theme: Theme;
+		notePreview: boolean;
+		onNotePreview: (enabled: boolean) => void;
 		sections: { id: string; label: string }[];
 		motto: string;
 		tab: Tab;
@@ -32,7 +34,7 @@
 		onRestoreStart: (file: File) => void;
 	};
 	let {
-		entriesLang, voiceURI, contentWidth, theme, sections,
+		entriesLang, voiceURI, contentWidth, theme, sections, notePreview, onNotePreview,
 		motto, tab,
 		onTab, onClose, onVoice,
 		onSaveMotto, onSaveLanguages, onWidth, onSections, onTheme, onRestoreStart
@@ -98,7 +100,7 @@
 		>
 			<div bind:this={bodyEl}>
 				{#if tab === 'general'}
-					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {onSaveMotto} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
+					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {notePreview} {onNotePreview} {onSaveMotto} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
 				{:else if tab === 'voice'}
 					<VoicePanel lang={entriesLang as SpeechLang} {voiceURI} {onVoice} />
 				{:else if tab === 'trading'}

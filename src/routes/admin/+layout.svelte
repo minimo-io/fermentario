@@ -41,6 +41,7 @@ import { speakText, type SpeechLang } from '$lib/speech';
 	import { DEFAULT_CONTENT_WIDTH, contentWidthClass, sanitizeContentWidth } from '$lib/display';
 	import { DEFAULT_THEME, applyTheme, sanitizeTheme, type Theme } from '$lib/theme';
 	import type { RestorePhase } from '$lib/components/RestoreOverlay.svelte';
+	import { drafts } from '$lib/drafts.svelte';
 
 	// The market rail belongs to the section views. Heatmaps, tags, a single
 	// note or task and Diagnostics open without investment numbers.
@@ -64,8 +65,8 @@ import { speakText, type SpeechLang } from '$lib/speech';
 let showSettings = $state(false);
 let settingsTab = $state<'general' | 'voice' | 'trading' | 'nostr' | 'database'>('general');
 type Lang = 'en' | 'es' | 'pt';
-type LangConfig = { entriesLang: Lang; voiceURI: string; sections: string[]; contentWidth: string; theme: Theme };
-const DEFAULT_CONFIG: LangConfig = { entriesLang: 'en', voiceURI: '', sections: DEFAULT_SECTION_ORDER, contentWidth: DEFAULT_CONTENT_WIDTH, theme: DEFAULT_THEME };
+type LangConfig = { entriesLang: Lang; voiceURI: string; sections: string[]; contentWidth: string; theme: Theme; notePreview: boolean };
+const DEFAULT_CONFIG: LangConfig = { entriesLang: 'en', voiceURI: '', sections: DEFAULT_SECTION_ORDER, contentWidth: DEFAULT_CONTENT_WIDTH, theme: DEFAULT_THEME, notePreview: false };
 let config = $state<LangConfig>(DEFAULT_CONFIG);
 function saveConfig(p: Partial<LangConfig>) {
 	config = { ...config, ...p };
@@ -84,6 +85,7 @@ async function saveMotto(value: string): Promise<void> {
 	adminConfig = d.adminConfig;
 }
 	const pager = new NotePager();
+	pager.timeline = true;
 	pager.featured = 'exclude';
 	let notes = $derived(pager.notes);
 	/** The Published pill limits the timeline to published notes. */
@@ -97,8 +99,12 @@ async function saveMotto(value: string): Promise<void> {
 		}
 	}
 	let featured = $state<Note[]>([]);
-	type Props = { data: { adminConfig: AdminConfig }; children: Snippet };
+	type Props = { data: { adminConfig: AdminConfig; journalId: string }; children: Snippet };
 	let { data, children }: Props = $props();
+	// The draft store must know its journal before any child renders, so the
+	// edit page can read a local draft synchronously.
+	// svelte-ignore state_referenced_locally
+	drafts.start(data.journalId);
 	// The reminder is journal data loaded by +layout.server.ts.
 	// svelte-ignore state_referenced_locally
 	let adminConfig = $state<AdminConfig>(data.adminConfig);
@@ -350,7 +356,8 @@ async function saveMotto(value: string): Promise<void> {
 				voiceURI: typeof p.voiceURI === 'string' ? p.voiceURI : '',
 					sections: sanitizeSectionOrder(p.sections),
 					contentWidth: sanitizeContentWidth(p.contentWidth),
-					theme
+					theme,
+					notePreview: p.notePreview === true
 			};
 			applyTheme(theme);
 		}
@@ -412,11 +419,25 @@ async function saveMotto(value: string): Promise<void> {
 			// The published-only filter loses an unpublished note immediately.
 			if (publishedOnly && !saved.published) pager.remove(saved.id);
 			else pager.patch(saved);
+			if (publishedOnly) await loadNotes();
 			featured = featured.map((f) => (f.id === saved.id ? saved : f));
 			showToast(saved.published ? 'Note published.' : 'Note unpublished.', 'success');
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update note.');
 		}
+	}
+
+	async function handleToggleComments(n: Note) {
+		const res = await loading.track(fetch(`/api/notes/${n.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ commentsEnabled: !(n.commentsEnabled ?? true) })
+		}));
+		const d = await res.json();
+		if (!res.ok) throw new Error(d?.error ?? 'Could not save note settings.');
+		const saved = d.note as Note;
+		pager.patch(saved);
+		featured = featured.map((f) => (f.id === saved.id ? saved : f));
 	}
 
 	function handleCover(n: Note, coverId: string | null) {
@@ -636,10 +657,12 @@ async function saveMotto(value: string): Promise<void> {
 	}
 
 	function handleDelete(id: string) {
+		drafts.clear('note', id);
 		loading.track(fetch(`/api/notes/${id}`, { method: 'DELETE' }))
 			.then((r) => r.json())
 			.then(() => {
 				pager.remove(id);
+				pager.comments = pager.comments.filter((c) => c.note_id !== id);
 				featured = featured.filter((f) => f.id !== id);
 			})
 			.catch((e) => showToast((e as Error)?.message ?? 'Failed to delete note.'));
@@ -703,8 +726,31 @@ async function saveMotto(value: string): Promise<void> {
 		featured = featured.map((item) => item.id === saved.id ? saved : item);
 	}
 
+	function changeCommentCount(id: string, delta: number) {
+		const update = (n: Note) => n.id === id ? { ...n, commentCount: Math.max(0, (n.commentCount ?? 0) + delta) } : n;
+		pager.notes = pager.notes.map(update);
+		featured = featured.map(update);
+	}
+
 	setContext(APP_KEY, {
 		notes: {
+			refreshTimeline: loadNotes,
+			get comments() {
+				return pager.comments;
+			},
+			onCommentAdded(note, comment) {
+				if (!publishedOnly || note.published) {
+					pager.comments = [comment, ...pager.comments.filter((c) => c.id !== comment.id)];
+				}
+				changeCommentCount(note.id, 1);
+			},
+			onCommentEdited(comment) {
+				pager.comments = pager.comments.map((c) => c.id === comment.id ? comment : c);
+			},
+			onCommentDeleted(noteId, commentId) {
+				pager.comments = pager.comments.filter((c) => c.id !== commentId);
+				changeCommentCount(noteId, -1);
+			},
 			get featured() {
 				return featured;
 			},
@@ -727,6 +773,7 @@ async function saveMotto(value: string): Promise<void> {
 			onToggleMonospace: handleToggleMonospace,
 			onFeatureNote: handleFeature,
 			onPublishNote: handlePublish,
+			onToggleComments: handleToggleComments,
 			onCoverNote: handleCover,
 			onRemoveTag: removeTag
 		},
@@ -891,6 +938,8 @@ async function saveMotto(value: string): Promise<void> {
 				contentWidth={sanitizeContentWidth(config.contentWidth)}
 				sections={orderedSections}
 				theme={config.theme}
+				notePreview={config.notePreview}
+				onNotePreview={(notePreview) => saveConfig({ notePreview })}
 				tab={settingsTab}
 				onTab={(t) => (settingsTab = t)}
 				onClose={() => (showSettings = false)}

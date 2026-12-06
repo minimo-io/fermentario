@@ -116,11 +116,34 @@ export function renderNoteLinks(
 export function renderNoteContent(
 	source: string,
 	links?: LinkRef[],
-	opts: { publicUi?: boolean } = {}
+	opts: { publicUi?: boolean; headings?: boolean; noteId?: string } = {}
 ): string {
 	const map: Record<string, LinkRef> = {};
 	for (const l of links ?? []) map[l.id] = l;
-	return markdown.render(source, { links: map, publicUi: opts.publicUi ?? false });
+	const env = { links: map, publicUi: opts.publicUi ?? false };
+	const tokens = markdown.parse(source, env);
+	const used = new Set<string>();
+	for (let i = 0; i < tokens.length; i++) {
+		const token = tokens[i]!;
+		if (token.type !== 'heading_open') continue;
+		const inline = tokens[i + 1];
+		const text = (inline?.children ?? []).map((child) =>
+			child.type === 'text' || child.type === 'code_inline' ? child.content :
+				child.type === 'note_link' ? (map[String(child.meta?.id)]?.label ?? '') : ''
+		).join('');
+		const base = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+			.replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/[\s-]+/g, '-') || 'heading';
+		let slug = base;
+		for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+		used.add(slug);
+		if (opts.headings) token.attrSet('id', slug);
+		if (opts.noteId && inline?.children) {
+			const button = new MarkdownIt.Token('html_inline', '', 0);
+			button.content = ` <button type="button" class="heading-copy" data-heading="${escAttr(slug)}" aria-label="Copy link to ${escAttr(text || 'heading')}" title="Copy heading link">#</button>`;
+			inline.children.push(button);
+		}
+	}
+	return markdown.renderer.render(tokens, markdown.options, env);
 }
 
 /** Links-only pipeline for surfaces that stay markdown-free (principles):
