@@ -203,6 +203,7 @@ export interface TodoItem {
 	content: string;
 	done: boolean;
 	done_at: number;
+	urgent: boolean;
 	inProgress?: boolean;
 	commentCount?: number;
 	subgroup: string;

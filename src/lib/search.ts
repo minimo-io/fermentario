@@ -7,6 +7,8 @@ export type SearchKind = 'note' | 'todo' | 'principle' | 'holding' | 'trading' |
 export interface SearchHit {
 	kind: SearchKind;
 	id: string;
+	/** Notes only: whether the result is currently featured. */
+	featured?: boolean;
 	/** One-line preview, clipped around the first match. */
 	text: string;
 	/** Extra line under the preview: task group and state, holding type, org. */

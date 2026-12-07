@@ -74,6 +74,7 @@ export const renameTodoGroup = bind('renameTodoGroup');
 export const deleteTodoGroup = bind('deleteTodoGroup');
 export const setTodoGroupOrder = bind('setTodoGroupOrder');
 export const listTodoItems = bind('listTodoItems');
+export const listUrgentTodoItems = bind('listUrgentTodoItems');
 export const getTodoItem = bind('getTodoItem');
 export const createTodoItem = bind('createTodoItem');
 export const updateTodoItem = bind('updateTodoItem');

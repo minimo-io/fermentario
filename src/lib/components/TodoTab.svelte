@@ -19,10 +19,12 @@
 	import FixedBottomBar from '$lib/components/FixedBottomBar.svelte';
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
-	import X from '@lucide/svelte/icons/x';
-	import { fileToPhotoUrl } from '$lib/stock-photo';
-	import { loading } from '$lib/loading.svelte';
-	import { tagColors } from '$lib/tag-colors.svelte';
+import X from '@lucide/svelte/icons/x';
+import Siren from '@lucide/svelte/icons/siren';
+import { fileToPhotoUrl } from '$lib/stock-photo';
+import { loading } from '$lib/loading.svelte';
+import { tagColors } from '$lib/tag-colors.svelte';
+import { urgentTasks } from '$lib/urgent-tasks.svelte';
 
 	type Props = {
 		onError: (msg: string) => void;
@@ -127,6 +129,7 @@
 			}));
 			const d = await res.json();
 			if (!res.ok || !d.item) throw new Error(d?.error ?? 'Failed to update item.');
+			void urgentTasks.load();
 			await loadProgress();
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to update item.');
@@ -169,6 +172,7 @@
 			if (!res.ok) throw new Error('Failed to delete item.');
 			drafts.clear('task', item.id);
 			confirmingItem = null;
+			void urgentTasks.load();
 			await loadProgress();
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to delete item.');
@@ -335,9 +339,28 @@
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to update item.');
 			if (!d.item) throw new Error(d?.error ?? 'The server answered without the item.');
 			items = items.map((x) => (x.id === item.id ? d.item : x));
+			void urgentTasks.load();
 			void loadProgress();
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to update item.');
+		}
+	}
+
+	async function toggleUrgent(item: TodoItem) {
+		try {
+			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ urgent: !item.urgent })
+			}));
+			const d = await res.json();
+			if (!res.ok || !d.item) throw new Error(d?.error ?? 'Failed to update urgency.');
+			const saved = d.item as TodoItem;
+			items = items.map((x) => (x.id === saved.id ? saved : x));
+			progressItems = progressItems.map((x) => (x.id === saved.id ? { ...x, ...saved } : x));
+			void urgentTasks.load();
+		} catch (e) {
+			onError((e as Error)?.message ?? 'Failed to update urgency.');
 		}
 	}
 
@@ -388,6 +411,7 @@
 			drafts.clear('task', item.id);
 			confirmingItem = null;
 			items = items.filter((x) => x.id !== item.id);
+			void urgentTasks.load();
 			void loadProgress();
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to delete item.');
@@ -666,7 +690,7 @@
 {#snippet itemrow(item: TodoItem)}
 				<li
 					data-item={item.id}
-					class="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-3 py-2.5 select-none {dragId === item.id ? 'opacity-40' : ''} {dragId && overId === item.id && dragId !== item.id ? 'ring-1 ring-stone-900 dark:ring-stone-100' : ''}"
+					class="rounded-2xl border px-3 py-2.5 select-none {item.urgent ? 'border-rose-300/80 bg-rose-50/70 dark:border-rose-900/70 dark:bg-rose-950/30' : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900'} {dragId === item.id ? 'opacity-40' : ''} {dragId && overId === item.id && dragId !== item.id ? 'ring-1 ring-stone-900 dark:ring-stone-100' : ''}"
 					style={dragId ? 'touch-action: none' : ''}
 					onpointerdown={(e) => onDown(e, item.id)}
 					onpointermove={onMove}
@@ -708,6 +732,9 @@
 						/>
 							<!-- sm+: pills share the title line, right-aligned before the ⋮ -->
 							<div class="hidden min-w-0 shrink flex-wrap items-center justify-end gap-1 sm:flex">
+								{#if item.urgent}
+									<span class="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-900/50 dark:text-rose-200">URGENT</span>
+								{/if}
 								{#if item.inProgress}
 									<span class="shrink-0 rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 								{/if}
@@ -719,10 +746,13 @@
 							</div>
 							<button type="button" aria-label="Item actions" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300" onclick={() => (menuItem = item)}><EllipsisVertical class="h-4 w-4" /></button>
 					</div>
-					{#if item.inProgress || item.tags.length > 0}
+					{#if item.urgent || item.inProgress || item.tags.length > 0}
 						<!-- Mobile: status, tags and the comment count share one row; the
 						     pill rides at the bottom-right edge of the card (ml-auto). -->
 						<div class="mt-1.5 flex flex-wrap items-start gap-1 pl-12 sm:hidden">
+							{#if item.urgent}
+								<span class="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-900/50 dark:text-rose-200">URGENT</span>
+							{/if}
 							{#if item.inProgress}
 								<span class="rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 							{/if}
@@ -735,6 +765,9 @@
 					{:else}
 						<!-- Mobile, bare row: pill alone is right-aligned on its own line. -->
 						<div class="mt-1.5 flex justify-end gap-1 sm:hidden">
+							{#if item.urgent}
+								<span class="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-900/50 dark:text-rose-200">URGENT</span>
+							{/if}
 							{#if drafts.has('task', item.id)}<DraftPill syncing={drafts.syncing('task', item.id)} />{/if}
 							{@render commentPill(item)}
 						</div>
@@ -813,7 +846,7 @@
 		{:else}
 			<ul class="space-y-2">
 				{#each progressItems as item (item.id)}
-					<li class="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 px-3 py-2.5">
+					<li class="rounded-2xl border px-3 py-2.5 {item.urgent ? 'border-rose-300/80 bg-rose-50/70 dark:border-rose-900/70 dark:bg-rose-950/30' : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900'}">
 						<div class="flex items-start gap-1.5 sm:items-center">
 							<button
 								type="button"
@@ -831,6 +864,9 @@
 							/>
 							<!-- sm+: group, status and tags share the title line, right-aligned before the ⋮ -->
 							<div class="hidden min-w-0 shrink flex-wrap items-center justify-end gap-1 sm:flex">
+								{#if item.urgent}
+									<span class="shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-900/50 dark:text-rose-200">URGENT</span>
+								{/if}
 								<span class="shrink-0 rounded-full bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[11px] text-stone-500 dark:text-stone-400">{item.groupName}</span>
 								<span class="inline-block shrink-0 rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 								{#each item.tags as t (t)}
@@ -842,6 +878,9 @@
 							<button type="button" aria-label="Item actions" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300" onclick={() => (menuProgressItem = item)}><EllipsisVertical class="h-4 w-4" /></button>
 						</div>
 						<div class="mt-1.5 flex flex-wrap items-center gap-1 pl-12 sm:hidden">
+							{#if item.urgent}
+								<span class="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-900/50 dark:text-rose-200">URGENT</span>
+							{/if}
 							<span class="rounded-full bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[11px] text-stone-500 dark:text-stone-400">{item.groupName}</span>
 							<span class="inline-block rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">In progress</span>
 							{#each item.tags as t (t)}
@@ -948,6 +987,11 @@
 				>Open details</button>
 				<button
 					type="button"
+					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void toggleUrgent(item); }}
+				><Siren class="h-4 w-4" />{pm.urgent ? 'Remove urgent' : 'Mark urgent'}</button>
+				<button
+					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
 					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) requestDone(item); }}
 				>{pm.done ? 'Mark not done' : 'Mark done'}</button>
@@ -989,6 +1033,11 @@
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
 					onclick={() => { const item = menuItem; menuItem = null; if (item) void goto(`/admin/todo/task/${item.id}`); }}
 				>Open details</button>
+				<button
+					type="button"
+					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+					onclick={() => { const item = menuItem; menuItem = null; if (item) void toggleUrgent(item); }}
+				><Siren class="h-4 w-4" />{m.urgent ? 'Remove urgent' : 'Mark urgent'}</button>
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"

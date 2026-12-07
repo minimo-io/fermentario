@@ -17,6 +17,7 @@
 	import { dayLocale } from '$lib/dates';
 	import { formatDuration } from '$lib/time-tracker.svelte';
 	import type { Note, TodoItem, Principle, TimeEntry } from '$lib/types';
+	import { urgentTasks } from '$lib/urgent-tasks.svelte';
 
 	let { data } = $props();
 	const pager = new NotePager();
@@ -173,6 +174,7 @@
 			const d = await res.json();
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to update item.');
 			todoItems = todoItems.map((x) => (x.id === item.id ? d.item : x));
+			void urgentTasks.load();
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update item.');
 		}

@@ -180,7 +180,7 @@ export function renderPlainLinks(source: string, links?: LinkRef[]): string {
 /** Attribute-free formatting tags the admin slogan accepts on top of the
  *  plain-link pipeline. Everything else stays escaped, so the shared
  *  browser/server module needs no HTML sanitizer. */
-const MOTTO_TAG_RE = /&lt;(\/?)(br|b|strong|i|em|u)\s*\/?&gt;/gi;
+const MOTTO_TAG_RE = /&lt;(\/?)(br|hr|b|strong|i|em|u)\s*\/?&gt;/gi;
 
 /** Slogan pipeline: escape, restore the small formatting allowlist, then bare
  *  URLs and link pills. `<br />` becomes a real break; attributes and every
@@ -188,9 +188,19 @@ const MOTTO_TAG_RE = /&lt;(\/?)(br|b|strong|i|em|u)\s*\/?&gt;/gi;
 export function renderMotto(source: string, links?: LinkRef[]): string {
 	const map: Record<string, LinkRef> = {};
 	for (const l of links ?? []) map[l.id] = l;
-	const html = esc(source).replace(
+	const linkedEntries = [...source.matchAll(/\[\[([^\]\n]+)\]\]/g)].map((match) => match[0]);
+	const prose = source
+		.replace(/\[\[[^\]\n]+\]\]/g, ' ')
+		.replace(/[ \t]{2,}/g, ' ')
+		.replace(/[ \t]+(?=\n)/g, '')
+		.trim();
+	const motto = linkedEntries.length
+		? `${prose}${prose ? '\n' : ''}${linkedEntries.join(' ')}`
+		: source;
+	const html = esc(motto).replace(
 		MOTTO_TAG_RE,
-		(_match, close: string, tag: string) => `<${close}${tag.toLowerCase()}>`
+		(_match, close: string, tag: string) =>
+			tag.toLowerCase() === 'hr' ? '<hr>' : `<${close}${tag.toLowerCase()}>`
 	);
 	return renderNoteLinks(linkifyUrls(html), map);
 }

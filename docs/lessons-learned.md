@@ -126,6 +126,50 @@
   test against that build. The smoke test also checks the homepage response;
   do not start another server against the user's active data just to repeat it.
 
+## Collapsible section actions
+- Put actions that belong to a collapsible card inside its content, not in the
+  header `actions` snippet. Header actions remain visible when the section is
+  collapsed; content actions hide with the card.
+
+## Urgent task visibility
+- Keep the urgent flag on the task record and derive the global reminder from
+  open urgent tasks. Marking a task done must remove it from both the admin
+  reminder and Mini apps list without deleting the saved urgency.
+- Refresh the shared urgent-task state after every task completion path, not
+  only from the task list. The same task can be completed from its detail page
+  or a tag page.
+
+## Remember note index state
+- Store a note's contents-index state under a note-specific localStorage key.
+  Load it on mount so server rendering keeps a stable default, and keep the
+  control usable if browser storage is unavailable.
+- A nested index needs its own toggle beside each heading link. Keep link
+  navigation separate from the disclosure button so collapsing a branch does
+  not block jumping to that heading.
+- Persist collapsed heading IDs per note, not per component instance. Save only
+  collapsed IDs so new headings default to expanded, and ignore invalid stored
+  data.
+
+## Slogan card controls
+- Group secondary actions side by side as an absolute overlay inside the slogan
+  card. Do not float them, reserve space, or change the slogan text layout.
+  Keep the full-screen view in a centered modal, with backdrop click and Escape
+  to close.
+
+## Shared header help
+- Reuse the shared `help` store from both public and admin headers. The root
+  layout owns the single Help modal, so the admin header should open that
+  modal instead of mounting another copy.
+
+## Slogan linked entries
+- Keep the slogan prose together, then render all `[[id]]` references together
+  on one separate line. Do not insert a line break for each reference.
+
+## Slogan horizontal rules
+- The slogan formatter escapes input before restoring its safe HTML allowlist.
+  Add supported tags to that allowlist and render block tags in a block
+  container, not a paragraph.
+
 ## Note comments in the timeline
 - Page notes and comments with one chronological cursor. Fetching comments only
   for visible notes would hide today's comment on a note from last year.

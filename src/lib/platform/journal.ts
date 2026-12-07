@@ -311,6 +311,7 @@ export interface TodoItem {
 	content: string;
 	done: boolean;
 	done_at: number;
+	urgent: boolean;
 	inProgress: boolean;
 	position: number;
 	created_at: number;
@@ -1866,6 +1867,7 @@ export function createJournal(db: SqlDb) {
 		content: string;
 		done: number;
 		done_at: number;
+		urgent: number;
 		in_progress: number;
 		subgroup: string;
 		video: string;
@@ -1886,6 +1888,7 @@ export function createJournal(db: SqlDb) {
 		content: r.content,
 		done: r.done === 1,
 		done_at: r.done_at ?? 0,
+		urgent: r.urgent === 1,
 		inProgress: r.in_progress === 1,
 		position: r.position ?? 0,
 		created_at: r.created_at,
@@ -1924,6 +1927,25 @@ export function createJournal(db: SqlDb) {
 		return rows.map((r) =>
 			rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null, links.get(r.id) ?? [])
 		);
+	}
+
+	function listUrgentTodoItems(): (TodoItem & { groupName: string })[] {
+		const rows = db
+			.prepare(
+				`SELECT i.*, g.name AS group_name,
+					(SELECT COUNT(*) FROM task_comments c WHERE c.item_id = i.id) AS comment_count
+				 FROM todo_items i JOIN todo_groups g ON g.id = i.group_id
+				 WHERE i.urgent = 1 AND i.done = 0
+				 ORDER BY i.created_at ASC, i.id ASC`
+			)
+			.all() as unknown as (TodoItemRow & { group_name: string })[];
+		const tags = tagsByItem(rows);
+		const photos = photoIdsByItem(rows);
+		const links = linksByItem(rows);
+		return rows.map((r) => ({
+			...rowToTodoItem(r, tags.get(r.id) ?? [], photos.get(r.id) ?? null, links.get(r.id) ?? []),
+			groupName: r.group_name
+		}));
 	}
 
 	function getTodoItem(id: string): TodoItem | null {
@@ -1999,7 +2021,7 @@ export function createJournal(db: SqlDb) {
 	/** Edit text and/or checked state. `updated_at` always moves past
 	 *  `created_at`. Checking stamps `done_at`; unchecking clears it.
 	 *  Returns null when the item does not exist. */
-	function updateTodoItem(id: string, patch: { content?: string; done?: boolean; inProgress?: boolean; subgroup?: string; video?: string; group_id?: string }): TodoItem | null {
+	function updateTodoItem(id: string, patch: { content?: string; done?: boolean; urgent?: boolean; inProgress?: boolean; subgroup?: string; video?: string; group_id?: string }): TodoItem | null {
 		const existing = db.prepare('SELECT * FROM todo_items WHERE id = ?').get(id) as unknown as TodoItemRow | undefined;
 		if (!existing) return null;
 		const content = patch.content !== undefined ? patch.content.trim() : existing.content;
@@ -2015,6 +2037,7 @@ export function createJournal(db: SqlDb) {
 			position = max.m + 1;
 		}
 		const done = patch.done !== undefined ? (patch.done ? 1 : 0) : existing.done;
+		const urgent = patch.urgent !== undefined ? (patch.urgent ? 1 : 0) : (existing.urgent ?? 0);
 		const now = Math.max(Date.now(), existing.created_at + 1);
 		const doneAt = patch.done !== undefined ? (patch.done ? now : 0) : (existing.done_at ?? 0);
 		// Completing a task always ends its in-progress state.
@@ -2027,7 +2050,7 @@ export function createJournal(db: SqlDb) {
 				: (existing.in_progress ?? 0);
 		const subgroup = patch.subgroup !== undefined ? patch.subgroup : (existing.subgroup ?? '');
 		const video = patch.video !== undefined ? patch.video : (existing.video ?? '');
-		db.prepare('UPDATE todo_items SET content = ?, done = ?, done_at = ?, in_progress = ?, subgroup = ?, video = ?, group_id = ?, position = ?, updated_at = ? WHERE id = ?').run(content, done, doneAt, inProgress, subgroup, video, groupId, position, now, id);
+		db.prepare('UPDATE todo_items SET content = ?, done = ?, done_at = ?, urgent = ?, in_progress = ?, subgroup = ?, video = ?, group_id = ?, position = ?, updated_at = ? WHERE id = ?').run(content, done, doneAt, urgent, inProgress, subgroup, video, groupId, position, now, id);
 		return getTodoItem(id);
 	}
 
@@ -5367,13 +5390,13 @@ export function createJournal(db: SqlDb) {
 
 		const notes = db
 			.prepare(
-				`SELECT id, content, updated_at AS at
+				`SELECT id, content, updated_at AS at, featured
 				 FROM notes
 				 WHERE content LIKE ? ESCAPE '!'
 				 ORDER BY updated_at DESC, id DESC
 				 LIMIT ?`
 			)
-			.all(like, cap) as unknown as { id: string; content: string; at: number }[];
+			.all(like, cap) as unknown as { id: string; content: string; at: number; featured: number }[];
 
 		const todos = db
 			.prepare(
@@ -5450,6 +5473,7 @@ export function createJournal(db: SqlDb) {
 			...notes.map((r) => ({
 				kind: 'note' as const,
 				id: r.id,
+				featured: r.featured === 1,
 				text: clipSearchText(r.content, q),
 				context: '',
 				at: r.at
@@ -5860,6 +5884,7 @@ export function createJournal(db: SqlDb) {
 		deleteTodoGroup,
 		setTodoGroupOrder,
 		listTodoItems,
+		listUrgentTodoItems,
 		getTodoItem,
 		createTodoItem,
 		setTodoItemPhoto,

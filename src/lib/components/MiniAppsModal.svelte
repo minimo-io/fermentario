@@ -10,6 +10,8 @@
 	import { timeTracker } from '$lib/time-tracker.svelte';
 	import { newNote } from '$lib/new-note.svelte';
 	import { vault } from '$lib/vault.svelte';
+	import { page } from '$app/state';
+	import { urgentTasks } from '$lib/urgent-tasks.svelte';
 
 	function close() {
 		miniApps.closeModal();
@@ -26,6 +28,7 @@
 
 	const latest = $derived(miniApps.latestUsedId());
 	const apps = $derived(miniApps.orderedApps());
+	const inAdmin = $derived(page.url.pathname.startsWith('/admin'));
 </script>
 
 <svelte:window
@@ -112,6 +115,24 @@
 					</li>
 				{/each}
 			</ul>
+			{#if inAdmin && urgentTasks.items.length > 0}
+				<section class="mt-4 border-t border-rose-200 pt-3 dark:border-rose-900/70" aria-label="Urgent tasks">
+					<h3 class="mb-2 text-[11px] font-bold uppercase tracking-widest text-rose-700 dark:text-rose-300">Urgent tasks</h3>
+					<ul class="space-y-1.5">
+						{#each urgentTasks.items as item (item.id)}
+							<li>
+								<a
+									href={`/admin/todo/task/${item.id}`}
+									class="block rounded-xl border border-rose-200/80 bg-rose-50/80 px-3 py-2 text-sm font-medium leading-snug text-rose-950 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100 dark:hover:bg-rose-950/60"
+								>
+									{item.content}
+									<span class="mt-0.5 block text-[11px] font-normal text-rose-700 dark:text-rose-300">{item.groupName}</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 		</div>
 	</div>
 {/if}

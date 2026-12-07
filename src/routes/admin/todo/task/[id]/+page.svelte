@@ -18,6 +18,7 @@
 	import { sortComments } from '$lib/comments';
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
+	import { urgentTasks } from '$lib/urgent-tasks.svelte';
 	import type { TodoItem, TaskComment } from '$lib/types';
 
 	let { data } = $props();
@@ -77,6 +78,7 @@
 			const d = await res.json();
 			if (!res.ok || !d.item) throw new Error(d?.error ?? 'Failed to update task.');
 			item = d.item;
+			void urgentTasks.load();
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update task.');
 		}

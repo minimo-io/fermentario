@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
+	import { BACKDROP_MS, PANEL_MS, PANEL_Y, motionMs } from '$lib/motion';
 	import type { Snippet } from 'svelte';
 	import { goto, invalidate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
@@ -23,9 +25,13 @@
 	import House from '@lucide/svelte/icons/house';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Quote from '@lucide/svelte/icons/quote';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import X from '@lucide/svelte/icons/x';
+	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import Search from '@lucide/svelte/icons/search';
 	import Tags from '@lucide/svelte/icons/tags';
 	import { search } from '$lib/search.svelte';
+	import { help } from '$lib/help.svelte';
 	import { renderMotto } from '$lib/note-links';
 	import SectionBar from '$lib/components/SectionBar.svelte';
 	import CollapsibleSection from '$lib/components/CollapsibleSection.svelte';
@@ -40,8 +46,9 @@ import { SECTIONS, FIXED_SECTIONS, DEFAULT_SECTION_ORDER, sanitizeSectionOrder, 
 import { speakText, type SpeechLang } from '$lib/speech';
 	import { DEFAULT_CONTENT_WIDTH, contentWidthClass, sanitizeContentWidth } from '$lib/display';
 	import { DEFAULT_THEME, applyTheme, sanitizeTheme, type Theme } from '$lib/theme';
-	import type { RestorePhase } from '$lib/components/RestoreOverlay.svelte';
-	import { drafts } from '$lib/drafts.svelte';
+import type { RestorePhase } from '$lib/components/RestoreOverlay.svelte';
+import { drafts } from '$lib/drafts.svelte';
+import { urgentTasks } from '$lib/urgent-tasks.svelte';
 
 	// The market rail belongs to the section views. Heatmaps, tags, a single
 	// note or task and Diagnostics open without investment numbers.
@@ -63,6 +70,7 @@ import { speakText, type SpeechLang } from '$lib/speech';
 	let tagsLoading = $derived(navigating.to?.url.pathname === '/admin/tags');
 
 let showSettings = $state(false);
+let showSloganModal = $state(false);
 let settingsTab = $state<'general' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database'>('general');
 type Lang = 'en' | 'es' | 'pt';
 type LangConfig = { entriesLang: Lang; voiceURI: string; sections: string[]; contentWidth: string; theme: Theme; notePreview: boolean };
@@ -315,6 +323,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	// not $effect: the tick reads refresh state that must not re-arm the
 	// timer on every refresh.
 	onMount(() => {
+		void urgentTasks.load();
 		if (typeof document === 'undefined') return;
 		const onThemeChange = (event: Event) => {
 			const theme = sanitizeTheme((event as CustomEvent<unknown>).detail);
@@ -783,6 +792,21 @@ function saveConfig(p: Partial<LangConfig>) {
 </svelte:head>
 
 <main class="min-h-dvh">
+{#if urgentTasks.items.length > 0}
+	<section
+		class="mx-auto mb-3 {contentClass} px-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6"
+		aria-label="Urgent tasks"
+	>
+		<div class="rounded-2xl border border-rose-300/70 bg-rose-50/80 px-4 py-3 text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100">
+			<p class="mb-1 text-[11px] font-bold uppercase tracking-widest text-rose-700 dark:text-rose-300">Urgent</p>
+			<ul class="space-y-1">
+				{#each urgentTasks.items as item (item.id)}
+					<li class="text-sm font-medium leading-snug">{item.content}</li>
+				{/each}
+			</ul>
+		</div>
+	</section>
+{/if}
 {#if barePage}
 	{@render children()}
 {:else}
@@ -813,6 +837,13 @@ function saveConfig(p: Partial<LangConfig>) {
 					<button
 						type="button"
 						class="grid h-7 w-7 place-items-center rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+						aria-label="Help and shortcuts"
+						title="Help and shortcuts"
+						onclick={() => help.openModal()}
+					><CircleHelp class="h-3.5 w-3.5" /></button>
+					<button
+						type="button"
+						class="grid h-7 w-7 place-items-center rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
 						aria-label="Settings"
 						onclick={() => (showSettings = true)}
 					><Settings class="h-3.5 w-3.5" /></button>
@@ -823,24 +854,63 @@ function saveConfig(p: Partial<LangConfig>) {
 		{#if adminConfig.motto || adminConfig.mantraNoteId}
 			<CollapsibleSection label="Slogan" storageKey="ferm:slogan-collapsed">
 				{#snippet icon()}<Quote class="h-3.5 w-3.5" aria-hidden="true" />{/snippet}
-				{#snippet actions()}
-					{#if adminConfig.mantraNoteId}
-						<a
-							href={`/admin/notes/${adminConfig.mantraNoteId}`}
-							title="Open the Mantra note"
-							class="inline-flex items-center rounded-full border border-amber-500 bg-amber-500 px-3 py-1 text-xs font-semibold tracking-wide text-amber-950 shadow-md shadow-amber-900/20 transition-colors hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:border-amber-300/70 dark:bg-amber-400 dark:text-amber-950 dark:shadow-amber-950/50 dark:hover:bg-amber-300"
-						>Mantra</a>
-					{/if}
-				{/snippet}
 				<section
-					class="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
+					class="relative mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
 					aria-label="Reminder"
 				>
+					<div class="absolute right-4 top-3 flex items-center gap-2">
+						{#if adminConfig.mantraNoteId}
+							<a
+								href={`/admin/notes/${adminConfig.mantraNoteId}`}
+								title="Open the Mantra note"
+								class="inline-flex items-center rounded-full border border-amber-500 bg-amber-500 px-3 py-1 text-xs font-semibold tracking-wide text-amber-950 shadow-md shadow-amber-900/20 transition-colors hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:border-amber-300/70 dark:bg-amber-400 dark:text-amber-950 dark:shadow-amber-950/50 dark:hover:bg-amber-300"
+							>Mantra</a>
+						{/if}
+						{#if adminConfig.motto}
+							<button
+								type="button"
+								class="grid h-8 w-8 place-items-center rounded-full text-amber-800 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/50"
+								aria-label="View slogan full screen"
+								title="View full screen"
+								onclick={() => (showSloganModal = true)}
+							><Maximize2 class="h-4 w-4" /></button>
+						{/if}
+					</div>
 					{#if adminConfig.motto}
-						<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</p>
+						<div class="slogan-content whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</div>
 					{/if}
 				</section>
 			</CollapsibleSection>
+		{/if}
+		{#if showSloganModal && adminConfig.motto}
+			<div
+				class="fixed inset-0 z-[70] grid place-items-center bg-stone-950/70 p-4 backdrop-blur-sm"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Slogan"
+				tabindex="-1"
+				onclick={(event) => { if (event.target === event.currentTarget) showSloganModal = false; }}
+				onkeydown={(event) => { if (event.key === 'Escape') showSloganModal = false; }}
+				transition:fade={{ duration: motionMs(BACKDROP_MS) }}
+			>
+				<section class="relative max-h-[85vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-amber-300/70 bg-amber-50 px-8 py-16 shadow-2xl dark:border-amber-900 dark:bg-amber-950 sm:px-16 sm:py-24" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
+					<div class="absolute right-4 top-4 flex items-center gap-2">
+						{#if adminConfig.mantraNoteId}
+							<a
+								href={`/admin/notes/${adminConfig.mantraNoteId}`}
+								class="inline-flex items-center rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-300"
+							>Mantra</a>
+						{/if}
+						<button
+							type="button"
+							class="grid h-10 w-10 place-items-center rounded-full text-amber-900 hover:bg-amber-100 dark:text-amber-100 dark:hover:bg-amber-900/60"
+							aria-label="Close full-screen slogan"
+							onclick={() => (showSloganModal = false)}
+						><X class="h-5 w-5" /></button>
+					</div>
+					<div class="slogan-content whitespace-pre-line break-words text-center text-2xl font-medium leading-relaxed text-amber-950 dark:text-amber-100 sm:text-4xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</div>
+				</section>
+			</div>
 		{/if}
 
 		{#if showMarket}
@@ -951,4 +1021,4 @@ function saveConfig(p: Partial<LangConfig>) {
 {/if}
 </main>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { showSettings = false; } handleViewShortcut(e); }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { showSettings = false; if (showSloganModal) showSloganModal = false; } handleViewShortcut(e); }} />

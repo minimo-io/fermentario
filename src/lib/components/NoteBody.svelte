@@ -40,6 +40,7 @@
 		onRemoveTag
 	}: Props = $props();
 	let contentsOpen = $state(true);
+	let collapsedHeadings = $state<Record<string, boolean>>({});
 	type SavedHighlight = { id: string; quote: string; prefix: string; suffix: string };
 	type HighlightAction = { quote: string; prefix: string; suffix: string; top: number; left: number; removeId?: string };
 	let savedHighlights = $state<SavedHighlight[]>([]);
@@ -58,6 +59,26 @@
 			stack.push(item);
 		}
 		return roots;
+	});
+
+	function contentsStorageKey() {
+		return `ferm:note-contents:${note.id}`;
+	}
+
+	function headingCollapseStorageKey() {
+		return `ferm:note-contents-collapsed:${note.id}`;
+	}
+
+	$effect(() => {
+		const key = headingCollapseStorageKey();
+		try {
+			const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+			collapsedHeadings = Array.isArray(saved)
+				? Object.fromEntries(saved.filter((id): id is string => typeof id === 'string').map((id) => [id, true]))
+				: {};
+		} catch {
+			collapsedHeadings = {};
+		}
 	});
 
 	const fold = createNoteFold();
@@ -83,6 +104,11 @@
 	}
 
 	onMount(() => {
+		try {
+			contentsOpen = localStorage.getItem(contentsStorageKey()) !== 'closed';
+		} catch {
+			// Keep the default open state when browser storage is unavailable.
+		}
 		if (variant !== 'page' || preview) return;
 		const openHeading = async (id: string) => {
 			if (!id) return;
@@ -128,6 +154,27 @@
 			window.removeEventListener('popstate', openHash);
 		};
 	});
+
+	function toggleContents() {
+		contentsOpen = !contentsOpen;
+		try {
+			localStorage.setItem(contentsStorageKey(), contentsOpen ? 'open' : 'closed');
+		} catch {
+			// The index still works for this page when browser storage is unavailable.
+		}
+	}
+
+	function toggleHeading(headingId: string) {
+		collapsedHeadings[headingId] = !collapsedHeadings[headingId];
+		try {
+			const collapsed = Object.entries(collapsedHeadings)
+				.filter(([, isCollapsed]) => isCollapsed)
+				.map(([id]) => id);
+			localStorage.setItem(headingCollapseStorageKey(), JSON.stringify(collapsed));
+		} catch {
+			// The disclosure still works on this page when browser storage is unavailable.
+		}
+	}
 
 	onMount(() => {
 		if (!enableHighlights || variant !== 'page' || preview) return;
@@ -317,7 +364,7 @@
 
 {#if headings.length > 0}
 	<nav data-note-contents={note.id} class="my-4 rounded-xl border border-stone-200/80 bg-stone-50/80 px-4 py-3 dark:border-stone-800 dark:bg-stone-950/50" aria-label="Note contents">
-		<button type="button" class="flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400" aria-expanded={contentsOpen} onclick={() => (contentsOpen = !contentsOpen)}>
+		<button type="button" class="flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400" aria-expanded={contentsOpen} onclick={toggleContents}>
 			<span>Contents</span>
 			<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {contentsOpen ? '' : '-rotate-90'}" />
 		</button>
@@ -387,11 +434,24 @@
 	<ul class="space-y-0.5">
 		{#each items as heading (heading.id)}
 			<li>
-				<a data-note-heading={heading.id} class="block rounded px-1 py-0.5 text-sm text-stone-600 hover:text-stone-950 hover:underline dark:text-stone-300 dark:hover:text-white" href="#{heading.id}">{heading.text}</a>
 				{#if heading.children.length > 0}
-					<div class="ml-3 border-l border-stone-200 pl-2 dark:border-stone-700">
-						{@render headingItems(heading.children)}
+					<div class="flex items-center gap-1">
+						<a data-note-heading={heading.id} class="min-w-0 flex-1 rounded px-1 py-0.5 text-sm text-stone-600 hover:text-stone-950 hover:underline dark:text-stone-300 dark:hover:text-white" href="#{heading.id}">{heading.text}</a>
+						<button
+							type="button"
+							class="grid h-7 w-7 shrink-0 place-items-center rounded text-stone-400 hover:bg-stone-100 dark:text-stone-500 dark:hover:bg-stone-800"
+							aria-label="{collapsedHeadings[heading.id] ? 'Expand' : 'Collapse'} {heading.text}"
+							aria-expanded={!collapsedHeadings[heading.id]}
+							onclick={() => toggleHeading(heading.id)}
+						><ChevronDown class="h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none {collapsedHeadings[heading.id] ? '-rotate-90' : ''}" /></button>
 					</div>
+					{#if !collapsedHeadings[heading.id]}
+						<div class="ml-3 border-l border-stone-200 pl-2 dark:border-stone-700" transition:slide={{ duration: motionMs(180) }}>
+							{@render headingItems(heading.children)}
+						</div>
+					{/if}
+				{:else}
+					<a data-note-heading={heading.id} class="block rounded px-1 py-0.5 text-sm text-stone-600 hover:text-stone-950 hover:underline dark:text-stone-300 dark:hover:text-white" href="#{heading.id}">{heading.text}</a>
 				{/if}
 			</li>
 		{/each}

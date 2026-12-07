@@ -1156,6 +1156,15 @@ const adminMantraNote: Migration = {
 	}
 };
 
+/** Urgent To-Do items appear in the admin shell until they are completed. */
+const urgentTodoItems: Migration = {
+	version: 56,
+	name: 'urgent-todo-items',
+	up(db) {
+		addColumn(db, 'todo_items', 'urgent', 'INTEGER NOT NULL DEFAULT 0');
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1211,7 +1220,8 @@ export const MIGRATIONS: Migration[] = [
 	libraryBookmarks,
 	noteIcon,
 	noteHighlightsAndTelegram,
-	adminMantraNote
+	adminMantraNote,
+	urgentTodoItems
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

@@ -13,7 +13,7 @@ export async function GET({ params }) {
 export async function PATCH({ params, request }) {
 	const body = await request.json();
 	if (!getTodoItem(params.id)) return json({ error: 'item not found' }, { status: 404 });
-	const patch: { content?: string; done?: boolean; inProgress?: boolean; subgroup?: string; video?: string; group_id?: string } = {};
+	const patch: { content?: string; done?: boolean; urgent?: boolean; inProgress?: boolean; subgroup?: string; video?: string; group_id?: string } = {};
 	// Editing text re-parses hashtags anywhere, exactly like notes, and a
 	// leading (subgroup) moves the item (empty prefix clears it).
 	if (typeof body?.content === 'string') {
@@ -35,6 +35,7 @@ export async function PATCH({ params, request }) {
 		}
 	}
 	if (typeof body?.done === 'boolean') patch.done = body.done;
+	if (typeof body?.urgent === 'boolean') patch.urgent = body.urgent;
 	if (typeof body?.inProgress === 'boolean') patch.inProgress = body.inProgress;
 	if (typeof body?.group_id === 'string' && body.group_id) patch.group_id = body.group_id;
 	const item = updateTodoItem(params.id, patch);

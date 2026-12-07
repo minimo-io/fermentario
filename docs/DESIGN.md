@@ -66,18 +66,23 @@ sizing. Consult this before changing any of them.
   card with a centered quote icon and `text-lg`/`sm:text-xl` text. Type `[[`
   to pick a note or principle; the `[[id]]` token renders as the shared link
   pill, with the label resolved live. It renders only when the text is not
-  empty. A Slogan toggle collapses the card; remember that choice in
+  empty; referenced notes and principles share one line below the slogan text.
+  The slogan formatter restores safe formatting tags, including `<hr />`, after
+  escaping user text.
+  A Slogan toggle collapses the card; remember that choice in
   `localStorage` (`ferm:slogan-collapsed`). In Settings → General, configure
   the slogan text and optional Mantra note together under one Save reminder
-  button. Show a Mantra button at the slogan header's top-right; it opens the
-  configured note page like any other note. The card never appears on public
-  pages or in the bare EPUB reader.
+  button. Group the Mantra and expand controls side by side at the card's
+  top-right as an absolute overlay that does not change text layout; Mantra opens the configured
+  note page, and expand opens the slogan in a large centered modal. Both controls
+  hide with the card when the section is collapsed. The card never appears on
+  public pages or in the bare EPUB reader.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
    `/admin/principles`, `/admin/influences`, `/admin/stocks`,
    `/admin/businesses/*`). Heatmaps, Tags, a single note, task or principle,
    Ask, Diagnostics and Settings pages open without the market rail.
-- **Help dialog** (`HelpModal.svelte`, opened from the header): the slogan
+ - **Help dialog** (`HelpModal.svelte`, opened from public or admin headers): the slogan
   `Your sovereign life's dashboard` (`src/lib/brand.ts`) and two pill tabs.
   **Shortcuts** holds the 16:9 walkthrough placeholder and the shortcut list
   from `src/lib/shortcuts.ts`; **Commands** renders the registry from
@@ -657,6 +662,10 @@ off venue shows a Watch badge and one `Enable` button. The
   group pill share ONE line at every width. The row is a horizontal carousel
   (`overflow-x-auto no-scrollbar snap-x`) and never wraps on desktop; extra
   groups scroll sideways.
+- **Urgent tasks**: mark or clear urgency from a task's actions menu. Open
+  urgent tasks get a soft rose highlight and a read-only reminder above every
+  admin page; the reminder disappears when a task is completed. The Mini apps
+  panel lists the same open tasks and links to their normal task pages.
 - **To-Do routes**: every list is a URL, so the browser Back button and a
   bookmark restore the list you were reading. `/admin/todo/<slug>` is one
   group, `/admin/todo/progress` is the in-progress view, and
@@ -779,7 +788,9 @@ off venue shows a Watch badge and one `Enable` button. The
  - **Note contents index**: single-note pages show an automatic nested index
    when Markdown headings exist. Use the same duplicate-safe heading ids as
    heading links, and scroll to the selected heading smoothly unless the
-   reader requests reduced motion.
+   reader requests reduced motion. The outer index and nested heading groups
+   can collapse independently; remember both the outer state and collapsed
+   heading groups per note in localStorage.
 - **Note links**: `[[uuid]]` links to a note or a principle — notes resolve
   first, then principles — and the label always renders live from the
   target's first line, both inline (as a pill) and in the linked-entries pill
@@ -1093,7 +1104,8 @@ decide, and late content (status chips, test results) gets clipped.
   `Kbd` chip sits at the right edge of the field. Before a query is typed, the
   palette shows featured mini apps as pre-search options, and from 2 typed
   characters it filters apps by label and description above the note results,
-  in the same ↑/↓ and `Enter` order. Typing `#` switches the palette to a
+  and matches tag names anywhere in the tag above those results, in the same
+  ↑/↓ and `Enter` order. Featured note results carry a gold star. Typing `#` switches the palette to a
   Tags list from the cached `/api/tag-cloud` response: `#` alone lists every
   tag by use, each further character filters by tag prefix, and `Enter` opens
   `/admin/tags/<tag>`. Tag mode shows no note or mini-app results. Commands have

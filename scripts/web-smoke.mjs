@@ -183,8 +183,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 55) {
-		console.error('The legacy import did not register an active v55 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 56) {
+		console.error('The legacy import did not register an active v56 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -760,6 +760,13 @@ must(
 	(r) => r.status === 200 && r.body.note?.featured === true && r.body.note?.video === 'dQw4w9WgXcQ',
 	'200 with a featured note and a video id'
 );
+const searchedFeatured = await api('GET /api/search featured note', '/api/search?q=chair');
+must(
+	'GET /api/search featured note',
+	searchedFeatured,
+	(r) => r.status === 200 && r.body.hits?.some((hit) => hit.id === noteIdForComment && hit.kind === 'note' && hit.featured === true),
+	'200 with the featured flag on the matching note'
+);
 const restoreHighlight = await api(
 	'POST /api/notes/[id]/highlights before export',
 	`/api/notes/${noteIdForComment}/highlights`,
@@ -817,6 +824,37 @@ const itemVideo = await api(
 );
 must('PATCH /api/todo/items/[id] video', itemVideo, (r) => r.status === 200 && r.body.item?.video === '9bZkp7q19f0', '200 with the new video id');
 volatile.add(itemVideo.body.item.updated_at);
+
+const urgentItem = await api(
+	'PATCH /api/todo/items/[id] urgent',
+	`/api/todo/items/${itemId}`,
+	json({ urgent: true }, 'PATCH')
+);
+must('PATCH /api/todo/items/[id] urgent', urgentItem, (r) => r.status === 200 && r.body.item?.urgent === true, '200 with the item marked urgent');
+volatile.add(urgentItem.body.item.updated_at);
+const urgentItems = await api('GET /api/todo/items?urgent=only', '/api/todo/items?urgent=only');
+must(
+	'GET /api/todo/items?urgent=only',
+	urgentItems,
+	(r) => r.status === 200 && r.body.items?.some((x) => x.id === itemId && x.groupName === 'Restore group'),
+	'200 with the open urgent item and its group'
+);
+const urgentDone = await api(
+	'PATCH /api/todo/items/[id] urgent done',
+	`/api/todo/items/${itemId}`,
+	json({ done: true }, 'PATCH')
+);
+must('PATCH /api/todo/items/[id] urgent done', urgentDone, (r) => r.status === 200 && r.body.item?.done, 'complete the urgent item');
+volatile.add(urgentDone.body.item.updated_at);
+const noLongerUrgent = await api('GET /api/todo/items?urgent=only after done', '/api/todo/items?urgent=only');
+must(
+	'GET /api/todo/items?urgent=only after done',
+	noLongerUrgent,
+	(r) => r.status === 200 && !r.body.items?.some((x) => x.id === itemId),
+	'completed tasks no longer appear in urgent results'
+);
+const resetUrgentItem = await api('PATCH /api/todo/items/[id] reset urgent smoke state', `/api/todo/items/${itemId}`, json({ done: false, urgent: false }, 'PATCH'));
+volatile.add(resetUrgentItem.body.item.updated_at);
 
 const taskComment = await api(
 	'POST /api/todo/items/[id]/comments',

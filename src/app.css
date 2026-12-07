@@ -79,6 +79,16 @@ body {
 .note-markdown .wiki-link:hover {
 	background: rgb(120 113 108 / 30%);
 }
+.note-markdown hr {
+	margin-block: 1.25rem;
+}
+.slogan-content hr {
+	margin-block: 1rem;
+	border-color: rgb(120 53 15 / 0.4);
+}
+.dark .slogan-content hr {
+	border-color: rgb(253 230 138 / 0.35);
+}
 
 /* Pure-CSS feature detection: engines without backdrop blur get no blur and
    a more opaque scrim, so dialog text keeps its contrast. Tailwind already

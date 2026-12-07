@@ -24,6 +24,7 @@
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import ChartCandlestick from '@lucide/svelte/icons/chart-candlestick';
+	import Star from '@lucide/svelte/icons/star';
 
 	const ICONS: Record<SearchKind, Component> = {
 		note: NotebookPen,
@@ -73,6 +74,11 @@
 	const tagQuery = $derived(tagMode ? trimmedQuery.slice(1).trim().toLowerCase() : '');
 	const tagMatches = $derived(tagMode ? tags.filter((tag) => tag.tag.startsWith(tagQuery)) : []);
 	const tagCount = $derived(tagMatches.length);
+	const tagSearchMatches = $derived.by(() => {
+		if (commandMode || tagMode || trimmedQuery.length < 2) return [];
+		const q = trimmedQuery.toLowerCase();
+		return tags.filter((tag) => tag.tag.includes(q));
+	});
 	// A bare exact code is the one exception to "commands never mix with
 	// normal results": it appears in its own group above them, so Enter on the
 	// code runs the command instead of opening the first note.
@@ -93,7 +99,7 @@
 
 	const groups = $derived.by(() => {
 		if (commandMode || tagMode) return [];
-		let index = codeCount + appCount;
+		let index = codeCount + appCount + tagSearchMatches.length;
 		return SEARCH_GROUPS.map((group) => {
 			const rows = results
 				.filter((hit) => hit.kind === group.kind)
@@ -102,7 +108,7 @@
 		}).filter((group) => group.rows.length > 0);
 	});
 	const flat = $derived(groups.flatMap((group) => group.rows.map((row) => row.hit)));
-	const plainCount = $derived(appCount + flat.length);
+	const plainCount = $derived(appCount + tagSearchMatches.length + flat.length);
 	const total = $derived(
 		commandMode ? commandCount : tagMode ? tagCount : codeCount + plainCount
 	);
@@ -172,7 +178,12 @@
 			if (app) openApp(app);
 			return;
 		}
-		const hit = flat[selected - codeCount - appCount];
+		if (selected < codeCount + appCount + tagSearchMatches.length) {
+			const tag = tagSearchMatches[selected - codeCount - appCount];
+			if (tag) openTag(tag.tag);
+			return;
+		}
+		const hit = flat[selected - codeCount - appCount - tagSearchMatches.length];
 		if (hit) openHit(hit);
 	}
 
@@ -238,7 +249,7 @@
 	// The tag list comes from the cached tag cloud, so `#` opens instantly
 	// after the first load. Load only while tag mode is open.
 	$effect(() => {
-		if (!search.open || !tagMode) return;
+		if (!search.open || commandMode || (!tagMode && trimmedQuery.length < 2)) return;
 		let live = true;
 		tagsLoading = true;
 		void loadTagChoices().then((list) => {
@@ -567,7 +578,7 @@
 						</button>
 					{/each}
 					<p class="px-4 pb-4 pt-3 text-center text-sm text-stone-500 dark:text-stone-400">
-						Search anything: notes, tasks, principles, holdings and trading — 2 characters is enough. Type # for tags, : for commands.
+						Search anything: notes, tasks, tags, principles, holdings and trading — 2 characters is enough. Type # for tag prefixes, : for commands.
 					</p>
 				</div>
 			{:else if loading && total === 0}
@@ -616,6 +627,28 @@
 							</button>
 						{/each}
 					{/if}
+					{#if tagSearchMatches.length > 0}
+						<div class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400 dark:text-stone-500">
+							Tags
+						</div>
+						{#each tagSearchMatches as tag, i (tag.tag)}
+							<button
+								type="button"
+								data-index={codeCount + appCount + i}
+								class="flex w-full items-center gap-3 px-3 py-2 text-left {codeCount + appCount + i === selected
+									? 'bg-stone-100 dark:bg-stone-800'
+									: ''}"
+								onclick={() => openTag(tag.tag)}
+								onmouseenter={() => (selected = codeCount + appCount + i)}
+							>
+								<span class="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400">
+									<Hash class="h-3.5 w-3.5" />
+								</span>
+								<span class="min-w-0 flex-1 truncate text-sm text-stone-900 dark:text-stone-100">#{tag.tag}</span>
+								<span class="shrink-0 text-xs tabular-nums text-stone-400 dark:text-stone-500">{tag.count}</span>
+							</button>
+						{/each}
+					{/if}
 					{#each groups as group (group.kind)}
 						<div
 							class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400 dark:text-stone-500"
@@ -649,6 +682,9 @@
 										>
 									{/if}
 								</span>
+								{#if row.hit.kind === 'note' && row.hit.featured}
+									<Star class="mt-0.5 h-4 w-4 shrink-0 fill-amber-400 text-amber-500" aria-label="Featured note" />
+								{/if}
 							</button>
 						{/each}
 					{/each}

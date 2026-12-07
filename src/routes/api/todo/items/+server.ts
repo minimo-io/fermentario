@@ -1,8 +1,11 @@
 import { json } from '@sveltejs/kit';
-import { listTodoItemsByTag, listInProgressItems, listDoneItems } from '$lib/server/db';
+import { listTodoItemsByTag, listInProgressItems, listDoneItems, listUrgentTodoItems } from '$lib/server/db';
 
 /** To-Do items carrying a tag, for the tag route's To-Do group. */
 export async function GET({ url }) {
+	if (url.searchParams.get('urgent') === 'only') {
+		return json({ items: listUrgentTodoItems() });
+	}
 	if (url.searchParams.get('inprogress') === 'only') {
 		return json({ items: listInProgressItems() });
 	}
