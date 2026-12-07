@@ -43,6 +43,8 @@ export interface Note {
 	commentsEnabled?: boolean;
 	/** The text exactly as typed, hashtags included. */
 	rawContent?: string;
+	/** Optional single emoji shown above the title. */
+	icon?: string;
 	coverId?: string | null;
 	commentCount?: number;
 	linkedNotes?: LinkRef[];

@@ -83,6 +83,14 @@
 	<NoteCover coverId={note.coverId} {variant} />
 {/if}
 
+{#if note.icon}
+	{#if variant === 'page'}
+		<div class="mb-1 text-3xl leading-none" aria-hidden="true">{note.icon}</div>
+	{:else}
+		<div class="mb-0.5 text-lg leading-none" aria-hidden="true">{note.icon}</div>
+	{/if}
+{/if}
+
 {#if note.title}
 	{#if variant === 'page'}
 		<h2 class="mb-1 text-lg font-semibold leading-snug text-stone-900 dark:text-stone-100">{note.title}</h2>

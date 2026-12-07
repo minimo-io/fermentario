@@ -22,13 +22,13 @@
 		<a
 			href={`/notes/${note.id}`}
 			class="block text-[15px] font-semibold leading-snug text-stone-900 hover:underline dark:text-stone-100"
-		>{note.title}</a
+		>{#if note.icon}<span class="mr-1.5 align-[-0.1em]" aria-hidden="true">{note.icon}</span>{/if}{note.title}</a
 		>
 	{:else}
 		<a
 			href={`/notes/${note.id}`}
 			class="block text-[15px] leading-snug text-stone-800 hover:underline dark:text-stone-200 {note.monospace ? 'font-mono' : ''}"
-		>{excerpt(note.content)}</a
+		>{#if note.icon}<span class="mr-1.5 align-[-0.1em]" aria-hidden="true">{note.icon}</span>{/if}{excerpt(note.content)}</a
 		>
 	{/if}
 	<p class="mt-1 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">

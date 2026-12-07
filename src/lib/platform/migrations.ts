@@ -1109,6 +1109,16 @@ const libraryBookmarks: Migration = {
 	}
 };
 
+/** One optional emoji icon per note. Empty means no icon; the picker only
+ *  writes single emoji, so the column stays short and display-only. */
+const noteIcon: Migration = {
+	version: 53,
+	name: 'note-icon',
+	up(db) {
+		addColumn(db, 'notes', 'icon', "TEXT NOT NULL DEFAULT ''");
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1161,7 +1171,8 @@ export const MIGRATIONS: Migration[] = [
 	editorDraftDevice,
 	noteCommentsEnabled,
 	noteRawContent,
-	libraryBookmarks
+	libraryBookmarks,
+	noteIcon
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

@@ -6,29 +6,32 @@ import type { Note } from '$lib/types';
 import { showToast } from '$lib/toast.svelte';
 import { invalidateTagChoices } from '$lib/tag-suggest';
 import { splitHashtags } from '$lib/hashtags';
+import { invalidate } from '$app/navigation';
 
 const KEY = 'fermentario.newNoteDraft';
 
 interface Draft {
 	text: string;
 	createdAt: number | null;
+	icon: string;
 }
 
 function readDraft(): Draft {
-	if (typeof sessionStorage === 'undefined') return { text: '', createdAt: null };
+	if (typeof sessionStorage === 'undefined') return { text: '', createdAt: null, icon: '' };
 	try {
 		const raw = sessionStorage.getItem(KEY);
 		if (raw) {
 			const d = JSON.parse(raw) as Partial<Draft>;
 			return {
 				text: typeof d.text === 'string' ? d.text : '',
-				createdAt: typeof d.createdAt === 'number' && Number.isFinite(d.createdAt) ? d.createdAt : null
+				createdAt: typeof d.createdAt === 'number' && Number.isFinite(d.createdAt) ? d.createdAt : null,
+				icon: typeof d.icon === 'string' ? d.icon : ''
 			};
 		}
 	} catch {
 		// Corrupt or unavailable storage: start empty.
 	}
-	return { text: '', createdAt: null };
+	return { text: '', createdAt: null, icon: '' };
 }
 
 function writeDraft(draft: Draft): void {
@@ -53,6 +56,7 @@ class NewNoteStore {
 	open = $state(false);
 	text = $state('');
 	createdAt = $state<number | null>(null);
+	icon = $state('');
 	cover = $state<string | null>(null);
 	coverLoading = $state(false);
 	saving = $state(false);
@@ -60,13 +64,14 @@ class NewNoteStore {
 
 	/** The mini-app button shows a dot while an unsaved note is waiting. */
 	get hasDraft(): boolean {
-		return this.text.trim().length > 0 || this.createdAt !== null || this.cover !== null;
+		return this.text.trim().length > 0 || this.createdAt !== null || this.cover !== null || this.icon !== '';
 	}
 
 	loadDraft() {
 		const d = readDraft();
 		this.text = d.text;
 		this.createdAt = d.createdAt;
+		this.icon = d.icon;
 	}
 
 	openModal() {
@@ -85,8 +90,13 @@ class NewNoteStore {
 		this.persist();
 	}
 
+	setIcon(value: string) {
+		this.icon = value;
+		this.persist();
+	}
+
 	private persist() {
-		writeDraft({ text: this.text, createdAt: this.createdAt });
+		writeDraft({ text: this.text, createdAt: this.createdAt, icon: this.icon });
 	}
 
 	close() {
@@ -99,6 +109,7 @@ class NewNoteStore {
 	discard() {
 		this.text = '';
 		this.createdAt = null;
+		this.icon = '';
 		this.cover = null;
 		this.error = '';
 		clearStoredDraft();
@@ -124,19 +135,22 @@ class NewNoteStore {
 			const res = await fetch('/api/notes', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: raw, created_at: createdAt, photo: this.cover ?? undefined })
+				body: JSON.stringify({ content: raw, created_at: createdAt, icon: this.icon || undefined, photo: this.cover ?? undefined })
 			});
 			const data = (await res.json()) as { note?: Note; error?: string };
 			if (!res.ok || !data.note) throw new Error(data?.error ?? 'Failed to save note.');
 			const note = data.note;
 			this.text = '';
 			this.createdAt = null;
+			this.icon = '';
 			this.cover = null;
 			clearStoredDraft();
 			this.open = false;
 			showToast('Note saved.', 'success');
 			invalidateTagChoices();
-			window.dispatchEvent(new CustomEvent<Note>('notes:created', { detail: note }));
+			// The notes page load declares `app:notes`; invalidating it merges
+			// the fresh first page into the shared pager on any admin route.
+			void invalidate('app:notes');
 		} catch (e) {
 			this.error = (e as Error)?.message ?? 'Failed to save note.';
 		} finally {

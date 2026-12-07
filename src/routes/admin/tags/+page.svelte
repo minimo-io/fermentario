@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Search from '@lucide/svelte/icons/search';
+	import X from '@lucide/svelte/icons/x';
 	import { contentWidthClass } from '$lib/display';
 	import { tagColors } from '$lib/tag-colors.svelte';
 	import type { TagCount } from '$lib/tag-cloud';
@@ -9,6 +11,13 @@
 	let { data }: Props = $props();
 
 	let contentClass = $state('max-w-2xl');
+	let query = $state('');
+
+	const filtered = $derived.by(() => {
+		const needle = query.trim().toLowerCase();
+		if (!needle) return data.tags;
+		return data.tags.filter((t) => t.tag.toLowerCase().includes(needle));
+	});
 
 	onMount(() => {
 		void tagColors.load();
@@ -59,19 +68,43 @@
 				No tags yet. Add a #hashtag to a note, to-do, principle or time entry.
 			</p>
 		{:else}
-			<nav class="flex flex-wrap items-center gap-2" aria-label="Tag cloud">
-				{#each data.tags as t (t.tag)}
-					<a
-						href="/admin/tags/{encodeURIComponent(t.tag)}"
-						class="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium leading-tight transition-colors {tagColors.chip(t.tag)}"
-						title={breakdown(t)}
-						aria-label="#{t.tag}: {breakdown(t)}"
-					>
-						#{t.tag}
-						<span class="text-[10px] tabular-nums opacity-70" aria-hidden="true">{t.count}</span>
-					</a>
-				{/each}
-			</nav>
+			<div class="relative mb-4">
+				<Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
+				<input
+					type="search"
+					bind:value={query}
+					placeholder="Search tags"
+					aria-label="Search tags"
+					class="w-full rounded-full border border-stone-300 bg-white py-2 pl-9 pr-9 text-sm text-stone-800 placeholder:text-stone-400 focus:border-stone-400 focus:outline-none dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:placeholder:text-stone-500"
+				/>
+				{#if query}
+					<button
+						type="button"
+						onclick={() => (query = '')}
+						aria-label="Clear tag search"
+						class="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:text-stone-500 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+					><X class="h-3.5 w-3.5" /></button>
+				{/if}
+			</div>
+			{#if filtered.length === 0}
+				<p class="rounded-2xl border border-dashed border-stone-300 dark:border-stone-700 px-4 py-6 text-center text-sm text-stone-500 dark:text-stone-400">
+					No tags match “{query.trim()}”.
+				</p>
+			{:else}
+				<nav class="flex flex-wrap items-center gap-2" aria-label="Tag cloud">
+					{#each filtered as t (t.tag)}
+						<a
+							href="/admin/tags/{encodeURIComponent(t.tag)}"
+							class="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium leading-tight transition-colors {tagColors.chip(t.tag)}"
+							title={breakdown(t)}
+							aria-label="#{t.tag}: {breakdown(t)}"
+						>
+							#{t.tag}
+							<span class="text-[10px] tabular-nums opacity-70" aria-hidden="true">{t.count}</span>
+						</a>
+					{/each}
+				</nav>
+			{/if}
 		{/if}
 	</div>
 </main>

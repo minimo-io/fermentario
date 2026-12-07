@@ -34,6 +34,9 @@ export class NotePager {
 	featured: 'only' | 'exclude' | null = null;
 	/** `only` limits the pager to published notes (the admin filter pill). */
 	published: 'only' | null = null;
+	/** Identifies the query the loaded list belongs to. A different key
+	 *  reseeds; the same key merges the fresh first page. */
+	private pageKey: string | null = null;
 
 	constructor(tag: string | null = null) {
 		this.tag = tag;
@@ -46,6 +49,45 @@ export class NotePager {
 		this.cursor = page.nextCursor;
 		this.hasMore = page.hasMore;
 		this.count = page.count;
+	}
+
+	/** Apply a route load's first page. The same query updates known notes,
+	 *  adds new ones and keeps the accumulated pages; a different query (the
+	 *  Published filter) reseeds the list and its cursor. */
+	applyPage(page: NotesPage & { publishedOnly?: boolean }, key: string): void {
+		this.published = page.publishedOnly ? 'only' : null;
+		if (key !== this.pageKey) {
+			this.pageKey = key;
+			this.seed(page);
+			return;
+		}
+		const incoming = new Map(page.notes.map((n) => [n.id, n]));
+		const merged = this.notes.map((n) => incoming.get(n.id) ?? n);
+		const known = new Set(this.notes.map((n) => n.id));
+		for (const n of page.notes) if (!known.has(n.id)) merged.push(n);
+		const visible = this.published === 'only' ? merged.filter((n) => n.published) : merged;
+		visible.sort(
+			(a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1)
+		);
+		this.notes = visible;
+		this.count = page.count;
+		const comments = new Map(this.comments.map((c) => [c.id, c]));
+		for (const c of page.comments ?? []) comments.set(c.id, c);
+		this.comments = [...comments.values()].sort((a, b) => b.created_at - a.created_at);
+		if (this.notes.length === 0) {
+			this.cursor = page.nextCursor;
+			this.hasMore = page.hasMore;
+		}
+	}
+
+	/** Drop the loaded list so the next route load starts from scratch. */
+	reset(): void {
+		this.notes = [];
+		this.comments = [];
+		this.cursor = null;
+		this.hasMore = false;
+		this.count = 0;
+		this.pageKey = null;
 	}
 
 	private async request(before: NoteCursor | null): Promise<NotesPage> {
@@ -94,19 +136,6 @@ export class NotePager {
 
 	prepend(note: Note): void {
 		this.notes = [note, ...this.notes];
-		this.count += 1;
-	}
-
-	/** Insert by the list order the server uses: `created_at DESC, id DESC`.
-	 *  Backdated notes must not jump to the top while they are pending. */
-	insertSorted(note: Note): void {
-		const at = this.notes.findIndex(
-			(n) => n.created_at < note.created_at || (n.created_at === note.created_at && n.id < note.id)
-		);
-		this.notes =
-			at === -1
-				? [...this.notes, note]
-				: [...this.notes.slice(0, at), note, ...this.notes.slice(at)];
 		this.count += 1;
 	}
 

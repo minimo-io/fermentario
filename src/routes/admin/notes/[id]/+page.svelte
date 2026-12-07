@@ -7,6 +7,7 @@
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Star from '@lucide/svelte/icons/star';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Minimize from '@lucide/svelte/icons/minimize';
 	import NoteBody from '$lib/components/NoteBody.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import CommentItem from '$lib/components/CommentItem.svelte';
@@ -33,11 +34,15 @@
 	let confirming = $state(false);
 	let menuOpen = $state(false);
 	let reading = $state(false);
+	let fullscreen = $state(false);
 	let stopSpeech: (() => void) | null = null;
 	let speechGeneration = 0;
 	onDestroy(() => {
 		speechGeneration += 1;
 		stopSpeech?.();
+		if (typeof document !== 'undefined' && document.fullscreenElement) {
+			void document.exitFullscreen().catch(() => {});
+		}
 	});
 	let addingComment = $state(false);
 	let editingComment = $state<NoteComment | null>(null);
@@ -49,6 +54,7 @@
 	});
 
 	onMount(() => {
+		document.addEventListener('fullscreenchange', syncFullscreen);
 		try {
 			const raw = localStorage.getItem('fermentario.config');
 			if (raw) {
@@ -57,7 +63,33 @@
 				contentClass = contentWidthClass(c?.contentWidth);
 			}
 		} catch {}
+		return () => document.removeEventListener('fullscreenchange', syncFullscreen);
 	});
+
+	function syncFullscreen() {
+		fullscreen = document.fullscreenElement === document.documentElement;
+	}
+
+	async function exitFullscreen() {
+		if (document.fullscreenElement) {
+			try { await document.exitFullscreen(); } catch {}
+		}
+		fullscreen = false;
+	}
+
+	async function toggleFullscreen() {
+		if (fullscreen) {
+			await exitFullscreen();
+			return;
+		}
+		fullscreen = true;
+		if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) return;
+		try {
+			await document.documentElement.requestFullscreen();
+		} catch {
+			// Keep the clear in-app distraction-free mode when native fullscreen is blocked.
+		}
+	}
 
 	async function refresh() {
 		const res = await loading.track(fetch(`/api/notes/${note.id}`));
@@ -186,7 +218,6 @@
 			return;
 		}
 		showToast(!note.published ? 'Note published.' : 'Note unpublished.', 'success');
-		if (app.notes.publishedOnly) await app.notes.refreshTimeline();
 		await refresh();
 	}
 
@@ -249,15 +280,45 @@
 		menuOpen = false;
 		void goto(`/admin/notes/${note.id}/edit`);
 	}
+
+	/** `E` opens the editor on the note page. Ignore modifiers, text fields
+	 *  and any open dialog so it never steals a keystroke from a form. */
+	function onKeydown(event: KeyboardEvent) {
+		if (event.isComposing) return;
+		if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+		const target = event.target as HTMLElement | null;
+		if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+		if (document.querySelector('[role="dialog"]')) return;
+		if (event.key.toLowerCase() === 'f') {
+			event.preventDefault();
+			void toggleFullscreen();
+			return;
+		}
+		if (event.key === 'Escape' && fullscreen && !document.fullscreenElement) {
+			event.preventDefault();
+			fullscreen = false;
+			return;
+		}
+		if (event.key.toLowerCase() !== 'e' || fullscreen) return;
+		event.preventDefault();
+		openEdit();
+	}
 </script>
 
 <svelte:head>
 	<title>{note.title || note.content.slice(0, 40)} · fermentario</title>
 </svelte:head>
 
-<main class="min-h-dvh">
-	<div class="mx-auto {contentClass} px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
-		<header class="mb-5">
+<svelte:window onkeydown={onKeydown} />
+
+<main class="{fullscreen ? 'fixed inset-0 z-[100] min-h-dvh overflow-y-auto bg-white dark:bg-stone-950' : 'min-h-dvh'}">
+	{#if fullscreen}
+		<button type="button" class="fixed right-4 top-4 z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
+			<Minimize class="h-4 w-4" /> Exit fullscreen <kbd class="rounded bg-stone-100 px-1.5 py-0.5 text-xs dark:bg-stone-800">Esc</kbd>
+		</button>
+	{/if}
+	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[max(1rem,env(safe-area-inset-top))] pb-24'}">
+		{#if !fullscreen}<header class="mb-5">
 			<a href="/admin/notes" class="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200">
 				<ArrowLeft class="h-3.5 w-3.5" /> All notes
 			</a>
@@ -285,7 +346,7 @@
 				{/if}
 				{#if drafts.has('note', note.id)}<DraftPill syncing={drafts.syncing('note', note.id)} />{/if}
 			</p>
-		</header>
+		</header>{/if}
 
 		<article class="relative rounded-2xl border bg-white/70 dark:bg-stone-900/70 px-4 py-3 {note.featured ? 'border-amber-400' : 'border-stone-200/80 dark:border-stone-800/80'}">
 			<div class="flex items-start gap-2">
@@ -299,18 +360,18 @@
 						{lang}
 					/>
 				</div>
-				<button
+				{#if !fullscreen}<button
 						type="button"
 						class="max-sm:absolute max-sm:top-1 max-sm:right-2 max-sm:bg-white/90 dark:max-sm:bg-stone-900/90 grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
 						aria-label="Note actions"
 						onclick={() => (menuOpen = true)}
 					>
 						<EllipsisVertical class="h-5 w-5" />
-					</button>
+					</button>{/if}
 			</div>
 		</article>
 
-		<section class="mt-6" aria-label="Comments on this note">
+		{#if !fullscreen}<section class="mt-6" aria-label="Comments on this note">
 			<div class="mb-1 flex items-center justify-between gap-2">
 				<h2 class="text-xs font-medium uppercase tracking-widest text-stone-400 dark:text-stone-500">Comments</h2>
 				{#if note.commentsEnabled === false}
@@ -344,7 +405,7 @@
 					{/each}
 				</ul>
 			{/if}
-		</section>
+		</section>{/if}
 	</div>
 </main>
 

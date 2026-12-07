@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
-	import { setContext } from 'svelte';
+	import { setContext, untrack } from 'svelte';
 	import { APP_KEY, type AppContext } from '$lib/app-context';
 	import type { Note } from '$lib/types';
 	import Settings from '@lucide/svelte/icons/settings';
 	import SettingsModal from '$lib/components/SettingsModal.svelte';
-	import { NotePager } from '$lib/note-pager.svelte';
+	import { NotePager, type NotesPage } from '$lib/note-pager.svelte';
 	import { loading } from '$lib/loading.svelte';
 	import { nostrAccount } from '$lib/nostr.svelte';
 	import { nostrBackup } from '$lib/nostr-backup.svelte';
@@ -26,7 +26,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Tags from '@lucide/svelte/icons/tags';
 	import { search } from '$lib/search.svelte';
-	import { renderPlainLinks } from '$lib/note-links';
+	import { renderMotto } from '$lib/note-links';
 	import SectionBar from '$lib/components/SectionBar.svelte';
 	import CollapsibleSection from '$lib/components/CollapsibleSection.svelte';
 	import HoldingsCarousel from '$lib/components/HoldingsCarousel.svelte';
@@ -88,16 +88,6 @@ async function saveMotto(value: string): Promise<void> {
 	pager.timeline = true;
 	pager.featured = 'exclude';
 	let notes = $derived(pager.notes);
-	/** The Published pill limits the timeline to published notes. */
-	let publishedOnly = $state(false);
-	async function togglePublished() {
-		publishedOnly = !publishedOnly;
-		pager.published = publishedOnly ? 'only' : null;		try {
-			await pager.open();
-		} catch (e) {
-			showToast((e as Error)?.message ?? 'Failed to load notes.');
-		}
-	}
 	let featured = $state<Note[]>([]);
 	type Props = { data: { adminConfig: AdminConfig; journalId: string }; children: Snippet };
 	let { data, children }: Props = $props();
@@ -139,18 +129,6 @@ async function saveMotto(value: string): Promise<void> {
 	function selectSection(id: SectionId) {
 		void goto(`/admin/${id}`);
 	}
-	onMount(() => {
-		// The global New note command can fire from any page. When the notes
-		// timeline is mounted, put the saved row in place without a reload.
-		const onNoteCreated = (e: Event) => {
-			const note = (e as CustomEvent<Note>).detail;
-			if (!note || page.url.pathname !== '/admin/notes') return;
-			if (pager.notes.some((n) => n.id === note.id)) return;
-			pager.insertSorted(note);
-		};
-		window.addEventListener('notes:created', onNoteCreated);
-		return () => window.removeEventListener('notes:created', onNoteCreated);
-	});
 
 	// Section shortcuts are a two-key sequence: `G` then `1…5`, with an
 	// 800 ms pending window. Modifier chords are out: Ctrl/⌘ + digits belong
@@ -284,7 +262,8 @@ async function saveMotto(value: string): Promise<void> {
 					}
 				}
 			}
-			await pager.open();
+			pager.reset();
+			await invalidate('app:notes');
 			await tagColors.reload();
 			invalidateTagChoices();
 			showToast(
@@ -299,8 +278,20 @@ async function saveMotto(value: string): Promise<void> {
 			restoreTimer = undefined;
 		}
 	}
+	// The notes route load owns the first page. Merge it here, in the layout
+	// that owns the pager, instead of exposing a pager method through the
+	// context: a page must never call a method the shell might not have. An
+	// old hot-reloaded layout without `applyPage` crashed the page otherwise.
+	// `untrack` is required: `applyPage` reads and writes the pager state, so
+	// tracking it would make this effect re-run itself forever.
 	$effect(() => {
-		loadNotes();
+		if (page.route.id !== '/admin/notes') return;
+		const loaded = page.data as unknown as NotesPage & { publishedOnly?: boolean };
+		if (!Array.isArray(loaded.notes)) return;
+		untrack(() => pager.applyPage(loaded, loaded.publishedOnly ? 'published' : 'all'));
+	});
+
+	$effect(() => {
 		void loadFeatured();
 		void tagColors.load();
 		void loadHoldings();
@@ -364,14 +355,6 @@ async function saveMotto(value: string): Promise<void> {
 	} catch {}
 });
 
-	async function loadNotes() {
-		try {
-			await pager.open();
-		} catch (e) {
-			showToast((e as Error)?.message ?? 'Failed to load notes.');
-		}
-	}
-
 	async function loadFeatured() {
 		try {
 			const d = await (await loading.track(fetch('/api/notes?limit=100&featured=only'))).json();
@@ -417,11 +400,11 @@ async function saveMotto(value: string): Promise<void> {
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to update note.');
 			const saved = d.note as Note;
 			// The published-only filter loses an unpublished note immediately.
-			if (publishedOnly && !saved.published) pager.remove(saved.id);
+			if (page.url.searchParams.get('published') === 'only' && !saved.published) pager.remove(saved.id);
 			else pager.patch(saved);
-			if (publishedOnly) await loadNotes();
 			featured = featured.map((f) => (f.id === saved.id ? saved : f));
 			showToast(saved.published ? 'Note published.' : 'Note unpublished.', 'success');
+			void invalidate('app:notes');
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update note.');
 		}
@@ -689,11 +672,12 @@ async function saveMotto(value: string): Promise<void> {
 		}
 	}
 
-	async function handleEdit(id: string, content: string, video?: string, createdAt?: number, title?: string): Promise<Note> {
-		const body: { content: string; video?: string; created_at?: number; title?: string } = { content };
+	async function handleEdit(id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string): Promise<Note> {
+		const body: { content: string; video?: string; created_at?: number; title?: string; icon?: string } = { content };
 		if (video !== undefined) body.video = video;
 		if (createdAt !== undefined) body.created_at = createdAt;
 		if (title !== undefined) body.title = title;
+		if (icon !== undefined) body.icon = icon;
 		const res = await loading.track(fetch(`/api/notes/${id}`, {
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json' },
@@ -734,14 +718,12 @@ async function saveMotto(value: string): Promise<void> {
 
 	setContext(APP_KEY, {
 		notes: {
-			refreshTimeline: loadNotes,
+			refreshTimeline: () => invalidate('app:notes'),
 			get comments() {
 				return pager.comments;
 			},
 			onCommentAdded(note, comment) {
-				if (!publishedOnly || note.published) {
-					pager.comments = [comment, ...pager.comments.filter((c) => c.id !== comment.id)];
-				}
+				pager.comments = [comment, ...pager.comments.filter((c) => c.id !== comment.id)];
 				changeCommentCount(note.id, 1);
 			},
 			onCommentEdited(comment) {
@@ -757,10 +739,6 @@ async function saveMotto(value: string): Promise<void> {
 			get notes() {
 				return notes;
 			},
-			get publishedOnly() {
-				return publishedOnly;
-			},
-			onTogglePublished: () => void togglePublished(),
 			get hasMore() {
 				return pager.hasMore;
 			},
@@ -844,7 +822,7 @@ async function saveMotto(value: string): Promise<void> {
 					class="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
 					aria-label="Reminder"
 				>
-					<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderPlainLinks(adminConfig.motto, adminConfig.links)}</p>
+					<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</p>
 				</section>
 			</CollapsibleSection>
 		{/if}

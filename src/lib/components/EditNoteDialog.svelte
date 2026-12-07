@@ -9,7 +9,9 @@
 	import { fileToPhotoUrl } from '$lib/stock-photo';
 	import NoteFinder from '$lib/components/NoteFinder.svelte';
 	import TagFinder from '$lib/components/TagFinder.svelte';
+	import EmojiPicker from '$lib/components/EmojiPicker.svelte';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
+	import SmilePlus from '@lucide/svelte/icons/smile-plus';
 	import X from '@lucide/svelte/icons/x';
 	import type { Note } from '$lib/types';
 
@@ -18,18 +20,21 @@
 		title: string;
 		content: string;
 		video: string;
+		icon: string;
 		coverId: string | null;
 		onTitle: (value: string) => void;
 		onContent: (value: string) => void;
 		onVideo: (value: string) => void;
-		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string) => Promise<void>;
+		onIcon: (value: string) => void;
+		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string, icon: string) => Promise<void>;
 		onCancel: () => void;
 	};
-	let { note, title, content, video, coverId, onTitle, onContent, onVideo, onSave, onCancel }: Props = $props();
+	let { note, title, content, video, icon, coverId, onTitle, onContent, onVideo, onIcon, onSave, onCancel }: Props = $props();
 
 	let saving = $state(false);
 	let err = $state('');
 	let full = $state(false);
+	let iconPickerOpen = $state(false);
 	let editField = $state<HTMLTextAreaElement | null>(null);
 	let finder = $state<{ handleKey: (e: KeyboardEvent) => boolean } | null>(null);
 	let tagFinder = $state<{ handleKey: (e: KeyboardEvent) => boolean } | null>(null);
@@ -43,7 +48,7 @@
 	const maxNoteDate = datetimeLocalValue(Date.now());
 
 	const originalDate = $derived(datetimeLocalValue(note.created_at));
-	const unchanged = $derived(title.trim() === (note.title ?? '').trim() && content.trim() === noteEditorText(note.content, note.rawContent, note.tags).trim() && video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') && noteDate === originalDate && coverData === undefined);
+	const unchanged = $derived(title.trim() === (note.title ?? '').trim() && content.trim() === noteEditorText(note.content, note.rawContent, note.tags).trim() && video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') && icon === (note.icon ?? '') && noteDate === originalDate && coverData === undefined);
 	const empty = $derived(splitHashtags(content).content.trim().length === 0);
 
 	async function pickCover(e: Event) {
@@ -72,7 +77,7 @@
 			const at = noteDate === originalDate
 				? note.created_at
 				: Math.min(datetimeLocalTimestamp(noteDate) ?? Date.now(), Date.now());
-			await onSave(content.trim(), video.trim(), at, coverData, title.trim());
+			await onSave(content.trim(), video.trim(), at, coverData, title.trim(), icon);
 		} catch (e) {
 			err = (e as Error)?.message ?? 'Could not save the note.';
 		} finally {
@@ -97,6 +102,10 @@
 			return;
 		}
 		if (e.key !== 'Escape' || saving) return;
+		if (iconPickerOpen) {
+			iconPickerOpen = false;
+			return;
+		}
 		if (full) full = false;
 		else onCancel();
 	}}
@@ -128,6 +137,24 @@
 					>&times;</button>
 				</div>
 			</div>
+			<div class="mt-3 flex items-center gap-2">
+				<button
+					type="button"
+					class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-stone-200 bg-stone-50 text-xl leading-none text-stone-600 hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-300 dark:hover:bg-stone-800"
+					aria-label={icon ? 'Change note icon' : 'Add note icon'}
+					aria-expanded={iconPickerOpen}
+					title={icon ? 'Change note icon' : 'Add note icon'}
+					onclick={() => (iconPickerOpen = !iconPickerOpen)}
+				>
+					{#if icon}{icon}{:else}<SmilePlus class="h-4 w-4" />{/if}
+				</button>
+				<span class="text-xs font-medium text-stone-500 dark:text-stone-400">Icon (optional)</span>
+			</div>
+			{#if iconPickerOpen}
+				<div class="mt-2">
+					<EmojiPicker value={icon} onPick={onIcon} onClose={() => (iconPickerOpen = false)} />
+				</div>
+			{/if}
 			<label class="mt-3 block text-xs font-medium text-stone-500 dark:text-stone-400" for="edit-note-title">Title (optional)</label>
 			<input
 				id="edit-note-title"

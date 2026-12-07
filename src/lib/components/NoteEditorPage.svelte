@@ -9,9 +9,11 @@
 	import NoteFinder from '$lib/components/NoteFinder.svelte';
 	import TagFinder from '$lib/components/TagFinder.svelte';
 	import NoteBody from '$lib/components/NoteBody.svelte';
+	import EmojiPicker from '$lib/components/EmojiPicker.svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
+	import SmilePlus from '@lucide/svelte/icons/smile-plus';
 	import X from '@lucide/svelte/icons/x';
 	import type { Note } from '$lib/types';
 
@@ -20,6 +22,7 @@
 		title: string;
 		content: string;
 		video: string;
+		icon: string;
 		coverId: string | null;
 		/** Restored draft values, when the page reopened a saved draft. */
 		initialDate?: string;
@@ -27,9 +30,10 @@
 		onTitle: (value: string) => void;
 		onContent: (value: string) => void;
 		onVideo: (value: string) => void;
+		onIcon: (value: string) => void;
 		/** Date and cover changes, so the route can keep the draft current. */
 		onDraft?: (fields: { date: string; cover: string | null | undefined }) => void;
-		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string) => Promise<void>;
+		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string, icon: string) => Promise<Note>;
 		onCancel: () => void;
 	};
 	let {
@@ -37,12 +41,14 @@
 		title,
 		content,
 		video,
+		icon,
 		coverId,
 		initialDate,
 		initialCover,
 		onTitle,
 		onContent,
 		onVideo,
+		onIcon,
 		onDraft,
 		onSave,
 		onCancel
@@ -54,7 +60,11 @@
 	let mobile = $state(true);
 	let previewOpen = $state(false);
 	let mobilePreviewOpen = $state(false);
-	let detailsOpen = $state(false);
+	// svelte-ignore state_referenced_locally
+	let detailsOpen = $state(
+		Boolean(title.trim() || video.trim() || icon || coverId || initialCover)
+	);
+	let iconPickerOpen = $state(false);
 	// svelte-ignore state_referenced_locally
 	let dateValue = $state(initialDate ?? datetimeLocalValue(note.created_at));
 	let maxDate = $state(datetimeLocalValue(Date.now()));
@@ -72,6 +82,7 @@
 		title.trim() === (note.title ?? '').trim() &&
 		content.trim() === noteEditorText(note.content, note.rawContent, note.tags).trim() &&
 		video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') &&
+		icon === (note.icon ?? '') &&
 		dateValue === originalDate &&
 		coverData === undefined
 	);
@@ -82,10 +93,7 @@
 			previewOpen = config.notePreview === true;
 		} catch {}
 		const query = window.matchMedia('(min-width: 640px)');
-		const update = () => {
-			mobile = !query.matches;
-			detailsOpen = query.matches;
-		};
+		const update = () => (mobile = !query.matches);
 		update();
 		query.addEventListener('change', update);
 		return () => query.removeEventListener('change', update);
@@ -142,7 +150,11 @@
 			const createdAt = dateValue === originalDate
 				? note.created_at
 				: Math.min(datetimeLocalTimestamp(dateValue) ?? Date.now(), Date.now());
-			await onSave(content.trim(), video.trim(), createdAt, coverData, title.trim());
+			const saved = await onSave(content.trim(), video.trim(), createdAt, coverData, title.trim(), icon);
+			// The editor stays open: the saved note is the new baseline, so the
+			// stored cover and canonical date are no longer pending changes.
+			coverData = undefined;
+			dateValue = datetimeLocalValue(saved.created_at);
 		} catch (cause) {
 			error = (cause as Error)?.message ?? 'Could not save the note.';
 		} finally {
@@ -157,6 +169,11 @@
 				event.preventDefault();
 				mobilePreviewOpen = false;
 			}
+			return;
+		}
+		if (iconPickerOpen && event.key === 'Escape') {
+			event.preventDefault();
+			iconPickerOpen = false;
 			return;
 		}
 		if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -201,13 +218,23 @@
 		aria-expanded={detailsOpen}
 		onclick={toggleDetails}
 	>
-		<span>{detailsOpen ? 'Hide details' : 'Title, date, video and cover'}</span>
+		<span>{detailsOpen ? 'Hide details' : 'Icon, title, date, video and cover'}</span>
 		<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {detailsOpen ? 'rotate-180' : ''}" />
 	</button>
 
 	{#if detailsOpen}
 		<div class="min-h-0 shrink-0 overflow-y-auto" transition:slide={{ duration: motionMs(180) }}>
 			<div class="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-2 px-6">
+		<button
+			type="button"
+			class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-stone-200 bg-stone-50 text-xl leading-none text-stone-600 hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-300 dark:hover:bg-stone-800"
+			aria-label={icon ? 'Change note icon' : 'Add note icon'}
+			aria-expanded={iconPickerOpen}
+			title={icon ? 'Change note icon' : 'Add note icon'}
+			onclick={() => (iconPickerOpen = !iconPickerOpen)}
+		>
+			{#if icon}{icon}{:else}<SmilePlus class="h-4 w-4" />{/if}
+		</button>
 		<input
 			class="min-w-0 flex-1 basis-48 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-base text-stone-800 outline-none focus:border-stone-400 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-200 dark:focus:border-stone-600"
 			aria-label="Note title"
@@ -233,6 +260,12 @@
 			/>
 		</label>
 			</div>
+
+			{#if iconPickerOpen}
+				<div class="mx-auto mt-2 w-full max-w-2xl px-6">
+					<EmojiPicker value={icon} onPick={onIcon} onClose={() => (iconPickerOpen = false)} />
+				</div>
+			{/if}
 
 			<div class="mx-auto mt-2 flex w-full max-w-2xl flex-wrap items-center gap-2 px-6">
 		<input

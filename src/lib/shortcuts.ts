@@ -27,6 +27,8 @@ export const SHORTCUTS: ShortcutGroup[] = [
 		items: [
 			{ keys: ['1', '–', '5'], label: 'Switch section, one digit per section', where: 'Admin' },
 			{ keys: ['Mod', 'Shift', 'L'], label: 'Open the note editor' },
+			{ keys: ['E'], label: 'Edit the note', where: 'Note page' },
+			{ keys: ['F'], label: 'Toggle note fullscreen', where: 'Note page' },
 			{ keys: ['Mod', 'Shift', 'A'], label: 'Add an item', where: 'To-do, Principles, Stocks' },
 			{ keys: ['Mod', 'Enter'], label: 'Save the note, comment or item you are editing', where: 'Editors' }
 		]

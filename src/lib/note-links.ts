@@ -154,6 +154,24 @@ export function renderPlainLinks(source: string, links?: LinkRef[]): string {
 	return renderNoteLinks(linkifyUrls(esc(source)), map);
 }
 
+/** Attribute-free formatting tags the admin slogan accepts on top of the
+ *  plain-link pipeline. Everything else stays escaped, so the shared
+ *  browser/server module needs no HTML sanitizer. */
+const MOTTO_TAG_RE = /&lt;(\/?)(br|b|strong|i|em|u)\s*\/?&gt;/gi;
+
+/** Slogan pipeline: escape, restore the small formatting allowlist, then bare
+ *  URLs and link pills. `<br />` becomes a real break; attributes and every
+ *  other tag remain text. */
+export function renderMotto(source: string, links?: LinkRef[]): string {
+	const map: Record<string, LinkRef> = {};
+	for (const l of links ?? []) map[l.id] = l;
+	const html = esc(source).replace(
+		MOTTO_TAG_RE,
+		(_match, close: string, tag: string) => `<${close}${tag.toLowerCase()}>`
+	);
+	return renderNoteLinks(linkifyUrls(html), map);
+}
+
 /** Find an open `[[query` immediately before the caret. The query may be
  *  empty (bare `[[`); it stops at whitespace, parens, newlines and `]`. */
 export function linkQueryAt(value: string, caret: number): { start: number; query: string } | null {

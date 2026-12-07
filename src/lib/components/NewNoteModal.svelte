@@ -7,10 +7,12 @@
 	import { fileToPhotoUrl } from '$lib/stock-photo';
 	import TagFinder from '$lib/components/TagFinder.svelte';
 	import NoteFinder from '$lib/components/NoteFinder.svelte';
+	import EmojiPicker from '$lib/components/EmojiPicker.svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import X from '@lucide/svelte/icons/x';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
+	import SmilePlus from '@lucide/svelte/icons/smile-plus';
 	import { motionMs } from '$lib/motion';
 
 	let textarea = $state<HTMLTextAreaElement | null>(null);
@@ -19,14 +21,7 @@
 	let maxDate = $state('');
 	let dateValue = $state('');
 	let detailsOpen = $state(false);
-
-	onMount(() => {
-		const query = window.matchMedia('(min-width: 640px)');
-		const update = () => (detailsOpen = query.matches);
-		update();
-		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
-	});
+	let iconPickerOpen = $state(false);
 
 	$effect(() => {
 		if (!newNote.open) return;
@@ -71,6 +66,10 @@
 			e.preventDefault();
 			void newNote.save();
 		} else if (e.key === 'Escape') {
+			if (iconPickerOpen) {
+				iconPickerOpen = false;
+				return;
+			}
 			newNote.close();
 		}
 	}
@@ -101,12 +100,22 @@
 			aria-expanded={detailsOpen}
 			onclick={toggleDetails}
 		>
-			<span>{detailsOpen ? 'Hide details' : 'Date and cover'}</span>
+			<span>{detailsOpen ? 'Hide details' : 'Icon, date and cover'}</span>
 			<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {detailsOpen ? 'rotate-180' : ''}" />
 		</button>
 		{#if detailsOpen}
 			<div class="min-h-0 shrink-0 overflow-y-auto" transition:slide={{ duration: motionMs(180) }}>
 				<div class="mx-auto flex w-full max-w-2xl flex-wrap items-center gap-2 px-6">
+					<button
+						type="button"
+						class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-stone-200 bg-stone-50 text-xl leading-none text-stone-600 hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-300 dark:hover:bg-stone-800"
+						aria-label={newNote.icon ? 'Change note icon' : 'Add note icon'}
+						aria-expanded={iconPickerOpen}
+						title={newNote.icon ? 'Change note icon' : 'Add note icon'}
+						onclick={() => (iconPickerOpen = !iconPickerOpen)}
+					>
+						{#if newNote.icon}{newNote.icon}{:else}<SmilePlus class="h-4 w-4" />{/if}
+					</button>
 					<label class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] text-stone-500 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-400">
 						<CalendarClock class="h-3.5 w-3.5 shrink-0" />
 						<span class="shrink-0">Date</span>
@@ -126,6 +135,11 @@
 						</label>
 					{/if}
 				</div>
+				{#if iconPickerOpen}
+					<div class="mx-auto mt-2 w-full max-w-2xl px-6">
+						<EmojiPicker value={newNote.icon} onPick={(value) => newNote.setIcon(value)} onClose={() => (iconPickerOpen = false)} />
+					</div>
+				{/if}
 			</div>
 		{/if}
 		{#if pendingTags.length > 0}

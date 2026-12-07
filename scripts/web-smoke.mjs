@@ -160,8 +160,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 52) {
-		console.error('The legacy import did not register an active v52 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 53) {
+		console.error('The legacy import did not register an active v53 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}

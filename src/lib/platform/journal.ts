@@ -124,6 +124,8 @@ export interface Note {
 	/** The text exactly as typed, hashtags included. `content` is the same
 	 *  text with hashtags removed. The editor reads this field. */
 	rawContent: string;
+	/** One optional emoji shown above the title. */
+	icon: string;
 	/** Cover photo id, when the note has one. */
 	coverId: string | null;
 	tags: string[];
@@ -145,6 +147,7 @@ export interface NoteRow {
 	monospace: number;
 	comments_enabled: number | null;
 	raw_content: string | null;
+	icon: string;
 }
 
 export interface NoteCursor {
@@ -661,6 +664,7 @@ const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef
 	monospace: (r.monospace ?? 0) === 1,
 	commentsEnabled: (r.comments_enabled ?? 1) === 1,
 	rawContent: r.raw_content ?? '',
+	icon: r.icon ?? '',
 	coverId,
 	tags,
 	commentCount: comments,
@@ -1514,13 +1518,13 @@ export function createJournal(db: SqlDb) {
 		return map;
 	}
 
-	function createNote(content: string, createdAt: number, cover?: { bytes: Uint8Array; mime: string }, rawContent = content): Note {
+	function createNote(content: string, createdAt: number, cover?: { bytes: Uint8Array; mime: string }, rawContent = content, icon = ''): Note {
 		const id = crypto.randomUUID();
 		const now = createdAt;
 		const coverId = cover ? crypto.randomUUID() : null;
 		db.transaction(() => {
-			db.prepare('INSERT INTO notes (id, content, raw_content, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(
-				id, content, rawContent, now, now
+			db.prepare('INSERT INTO notes (id, content, raw_content, created_at, updated_at, icon) VALUES (?, ?, ?, ?, ?, ?)').run(
+				id, content, rawContent, now, now, icon
 			);
 			db.prepare('INSERT INTO notes_fts (content, note_id) VALUES (?, ?)').run(content, id);
 			if (cover && coverId) {
@@ -1529,7 +1533,7 @@ export function createJournal(db: SqlDb) {
 				);
 			}
 		});
-		return { id, title: '', content, rawContent, created_at: now, updated_at: now, featured: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
+		return { id, title: '', content, rawContent, icon, created_at: now, updated_at: now, featured: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
 	}
 
 	function deleteNote(id: string): boolean {
@@ -1669,6 +1673,13 @@ export function createJournal(db: SqlDb) {
 
 	function setNoteMonospace(id: string, monospace: boolean): Note | null {
 		const done = db.prepare('UPDATE notes SET monospace = ? WHERE id = ?').run(monospace ? 1 : 0, id).changes > 0;
+		return done ? getNote(id) : null;
+	}
+
+	/** Set or clear the optional emoji icon. Like the title, this touches only
+	 *  its own column. Returns null when the note does not exist. */
+	function setNoteIcon(id: string, icon: string): Note | null {
+		const done = db.prepare('UPDATE notes SET icon = ? WHERE id = ?').run(icon, id).changes > 0;
 		return done ? getNote(id) : null;
 	}
 
@@ -5806,6 +5817,7 @@ export function createJournal(db: SqlDb) {
 		setNoteVideo,
 		setNoteTitle,
 		setNoteMonospace,
+		setNoteIcon,
 		searchJournal,
 		countNotes,
 		getRunningTimeEntry,

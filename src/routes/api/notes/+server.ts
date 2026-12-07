@@ -11,6 +11,7 @@ import {
 import { splitHashtags } from '$lib/hashtags';
 import { extractYouTubeId } from '$lib/youtube';
 import { decodePhotoUrl } from '$lib/stock-photo';
+import { normalizeIcon } from '$lib/note-icon';
 
 const MAX_TAG_FILTER = 60;
 
@@ -61,7 +62,8 @@ export async function POST({ request }) {
 		}
 	}
 	const created = Number(body?.created_at) || Date.now();
-	const note = createNote(content, created, cover ?? undefined, raw);
+	const icon = normalizeIcon(body?.icon);
+	const note = createNote(content, created, cover ?? undefined, raw, icon);
 	if (typeof body?.video === 'string' && body.video.trim()) {
 		const id = extractYouTubeId(body.video);
 		if (!id) return json({ error: 'not a YouTube URL' }, { status: 400 });

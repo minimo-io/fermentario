@@ -88,7 +88,7 @@ sizing. Consult this before changing any of them.
   container rather than widening the page.
 - **New note editor**: the command, shortcut and mini-app button open the same
   full-screen editor. Its optional date/time becomes the note's `created_at`.
-  Text and date persist in session storage until save. An unsaved draft puts a
+  Text, date and icon persist in session storage until save. An unsaved draft puts a
   lime dot on the mini-app button. A selected cover stays in memory until save
   or reload. Note editing uses a separate full-screen `NoteEditorPage` at
   `/admin/notes/[id]/edit`; its textarea follows the note's monospace
@@ -99,7 +99,7 @@ sizing. Consult this before changing any of them.
   the same draft in a scrollable modal without leaving the editor.
   On phones, keep the
   secondary fields collapsed by default so the focused text editor gets the
-  available height; expose them under one Details control. The optional date
+  available height; expose them under one Details control. The optional icon,
   date and cover in the new-note form follow the same mobile pattern.
 - **Note Markdown**: render note bodies with CommonMark/GFM, including tables,
   task lists, headings, links and code. Keep editors as raw text. Treat
@@ -411,8 +411,10 @@ sizing. Consult this before changing any of them.
   - **Library (EPUB reader mini app)**: `/tools/library` lists books as cards (title,
     author · size · progress · last read, `Read` pill, trash behind the
     standard confirm); `Library` opens from the mini-app picker and `/admin/library`
-    redirects there. The bottom bar keeps `Upload EPUB` visible and expands
-    with a chevron to show `Add bookmark`. The extra action slides with
+    redirects there. The bottom bar shows the most recently selected action
+    (`Upload EPUB` by default) and expands with a chevron to show the other.
+    The selection is kept on the device in `fermentario.library.latestAction`.
+    The extra action slides with
     `motionMs(180)` and the chevron uses the standard rotation. EPUB bytes
     live in the journal DB (`books.bytes`);
     The reading list above books holds URL bookmarks. Unread bookmarks appear
@@ -489,8 +491,13 @@ sizing. Consult this before changing any of them.
    iPhone Safari has no element Fullscreen in a browser tab OR in PWA
    standalone — there the button simply does not exist; no toast
    explaining other features, no dead controls. `fullscreenchange` keeps
-   the icon in sync. The hidden-chrome eye pill keeps a LIGHT surface
-   with a dark icon in both themes: the book paper is always light.
+    the icon in sync. The hidden-chrome eye pill keeps a LIGHT surface
+    with a dark icon in both themes: the book paper is always light.
+ - **Note fullscreen**: `F` opens a distraction-free note view on admin and
+   public note pages. Request browser fullscreen when supported; keep a
+   full-viewport in-app mode if it is unavailable or denied. Hide navigation,
+   metadata, actions and comments, and keep a visible exit control. `Escape`
+   exits either mode.
    Highlights are amber marks stored in `book_notes` as CFI ranges +
    excerpt + optional note, tappable to jump, listed strictly newest-first
    — no client re-sort, which would fight the drawer's PAGING: the API
@@ -503,7 +510,7 @@ sizing. Consult this before changing any of them.
    ignored. Text
    size persists in `ferm:reader-scale` (device preference, not journal
    data). No DRM, no search/RAG indexing of book text yet.
-- **Businesses**: `/admin/businesses/cubiq` and `/admin/businesses/trading` routes, with
+ - **Businesses**: `/admin/businesses/cubiq` and `/admin/businesses/trading` routes, with
   the sub-tab pills linking between them. Cubiq is a Soon placeholder only. Trading is the
   swing-trade admin panel: one org at a time (B3 active; Ripio trades the
   same once enabled, prices in USD, and shows a Watch badge while off), open
@@ -698,17 +705,25 @@ off venue shows a Watch badge and one `Enable` button. The
   single-note views. It never replaces the body. The public index shows the
   title alone, or the excerpt when the note has no title. The public page `<title>` and social titles use it
   when present; the description stays derived from the content.
+- **Note icons**: one optional emoji per note, stored in `notes.icon` and
+  picked from the shared `EmojiPicker` in all three note forms (new note,
+  timeline dialog, full-page editor). The picker is a grouped grid with a
+  Remove action; the trigger shows the current emoji or a smile-plus icon and
+  sits with the title field under Details. The icon renders above the title
+  (3xl on the note page, lg in rows) and inline before the public list title
+  or excerpt. An empty icon renders no markup. Drafts keep it with the other
+  editor fields, and Escape closes the picker before the form.
 - **One note body, every note surface**: `src/lib/components/NoteBody.svelte`
   renders the note on the admin timeline, the tag pages, the admin note page
-  and the public note page. Fixed order: cover, title, linked pills, markdown
-  body, tags, video. The body folds the same way on all four: chevron, one
-  clamped line when collapsed, the same 180 ms animation and the same stored
-  fold ids. `variant` changes the title size (15 px row, 18 px page): list
-  covers are cropped previews that open an image modal, and single-note covers
-  show their full aspect ratio. Never hand-write this markup again
+  and the public note page. Fixed order: cover, icon, title, linked pills,
+  markdown body, tags, video. The body folds the same way on all four: chevron,
+  one clamped line when collapsed, the same 180 ms animation and the same
+  stored fold ids. `variant` changes the title size (15 px row, 18 px page):
+  list covers are cropped previews that open an image modal, and single-note
+  covers show their full aspect ratio. Never hand-write this markup again
   in a note row or a note page.
 - **The public index is a blog list**: `/` lists each published note as
-  cover, title (or the 160-character excerpt when the note has no title),
+  cover, icon, title (or the 160-character excerpt when the note has no title),
   date, comment count and linked pills. It never renders the body, never
   folds, and shows no tags or video. Only `/notes/<id>` renders the note.
   Do not reuse `NoteBody` here.
@@ -997,8 +1012,10 @@ decide, and late content (status chips, test results) gets clipped.
 - **Single note edit** (`/admin/notes/[id]/edit`; `/admin/notes/[id]` is the
   private read view and `/notes/[id]` is public read-only): Edit opens a
   dedicated full-screen route with optional title, YouTube URL, date/time and
-  cover fields. `Escape` cancels and returns to the note; `Cmd/Ctrl+Enter`
-  saves and returns to the note. The textarea prefills stored tags as a
+  cover fields. Saving keeps the editor open and shows a 5 s actionable toast
+  (`Note saved. Close it?`) with **Close note** and **Keep editing**; the
+  timeout keeps editing. `Escape` cancels and returns to the note;
+  `Cmd/Ctrl+Enter` saves without leaving. The textarea prefills stored tags as a
   trailing hashtag run, so a text edit does not drop them; deleting a hashtag
   removes that tag. A tag that cannot be written as one hashtag token (a
   multi-word tag from an older note) stays out of the text. The textarea
@@ -1075,7 +1092,10 @@ decide, and late content (status chips, test results) gets clipped.
   homepage lists the same tools in a `Tools` collapsible section at the bottom,
   with each app's one-line description. Apps are ordered by usage; the last
   opened app shows a `Latest used` pill and a running app shows a `Running`
-  badge. Usage is stored in local storage. An app with a `shortcut` shows its
+  badge. Usage is stored in local storage. Row titles stay on one line, and
+  status pills never shrink or break: keep them in their own wrapping group so
+  two pills move to a second line together instead of squeezing the title.
+  An app with a `shortcut` shows its
   `Kbd` chip in the modal and in the search palette; `Mod` renders as ⌘ or Ctrl.
   **New note** is the shared full-screen note editor. **Library**
   (`/tools/library`) lists EPUBs and opens the existing full-screen reader.
@@ -1125,18 +1145,23 @@ decide, and late content (status chips, test results) gets clipped.
   matching time entries in a `Time` section, running first, with a `Running`
   pill instead of a live counter.
 - **Toasts** come from `$lib/toast.svelte` and render once from the root layout
-  (`fixed inset-x-0 bottom-28 z-30`). Use them for final action results only,
-  never for progress or background work. Auto-clear: 4 s error, 8 s success.
-  Publishing a note confirms with a success toast (`Note saved.`); a backdated
-  note outside the loaded cursor adds the scroll hint. `showToast` defaults to
-  error, so success messages must pass the tone explicitly. The third argument,
-  `showToast(text, tone, true)`, asks for the attention **ping**: the sound is
-  played only by the global `Toasts` mount via `$lib/sound.ts` (WebAudio, no
-  files), so no toast caller writes its own audio. The time tracker's interval
-  chime is the one other caller, through `playChime()` in the same module.
-  Autoplay policy means iOS/Safari
-  stays silent until the first user gesture unlocks the `AudioContext`; the
-  toast itself always shows.
+  (`fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-[70]`).
+  Use them for final action results only, never for progress or background
+  work. Auto-clear: 4 s error, 8 s success. A caller can pass `duration` and an
+  `action` (`{ label, run }`); that renders a small card with a primary action
+  and a dismiss button (`dismissLabel`, default `Dismiss`). The timer pauses
+  while the card has pointer or keyboard focus, so the action stays reachable.
+  The action dismisses the toast before it runs. Plain toasts stay a single
+  pill. Publishing a note confirms with a success toast (`Note saved.`); a
+  backdated note outside the loaded cursor adds the scroll hint. `showToast`
+  defaults to error, so success messages must pass the tone explicitly. The
+  third argument, `showToast(text, tone, true)`, asks for the attention
+  **ping**: the sound is played only by the global `Toasts` mount via
+  `$lib/sound.ts` (WebAudio, no files), so no toast caller writes its own
+  audio. The time tracker's interval chime is the one other caller, through
+  `playChime()` in the same module. Autoplay policy means iOS/Safari stays
+  silent until the first user gesture unlocks the `AudioContext`; the toast
+  itself always shows.
 - **Loading feedback**: a static pill in `app.html` covers hydration no Svelte
   code can see. `NavigationLoader` removes it on mount and takes over: the first
   tracked wait shows at once, later route changes and data waits keep the 120 ms

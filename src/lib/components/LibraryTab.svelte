@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import type { Book } from '$lib/types';
 	import FixedBottomBar from '$lib/components/FixedBottomBar.svelte';
 	import LibraryBookmarks from '$lib/components/LibraryBookmarks.svelte';
@@ -26,8 +27,32 @@
 	let uploading = $state(false);
 	let addingBookmark = $state(false);
 	let actionsExpanded = $state(false);
+	type LibraryAction = 'upload' | 'bookmark';
+	const actionKey = 'fermentario.library.latestAction';
+	let latestAction = $state<LibraryAction>('upload');
 	let confirming = $state<Book | null>(null);
 	let pickEl: HTMLInputElement | null = null;
+
+	onMount(() => {
+		try {
+			const saved = localStorage.getItem(actionKey);
+			if (saved === 'upload' || saved === 'bookmark') latestAction = saved;
+		} catch {
+			// Keep the default when browser storage is unavailable.
+		}
+	});
+
+	function runAction(action: LibraryAction) {
+		latestAction = action;
+		try {
+			localStorage.setItem(actionKey, action);
+		} catch {
+			// The choice still applies until the page closes.
+		}
+		actionsExpanded = false;
+		if (action === 'upload') pickEl?.click();
+		else addingBookmark = true;
+	}
 
 	async function load() {
 		try {
@@ -145,23 +170,32 @@
 
 <input type="file" accept=".epub,application/epub+zip" class="hidden" bind:this={pickEl} onchange={() => void pickAndUpload()} />
 
+{#snippet actionButton(action: LibraryAction, primary: boolean)}
+	<button
+		type="button"
+		class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap disabled:opacity-60 {primary ? 'bg-stone-900 text-white dark:bg-stone-700' : 'bg-stone-200 text-stone-800 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700'}"
+		disabled={action === 'upload' && uploading}
+		onclick={() => runAction(action)}
+	>
+		{#if action === 'upload'}
+			{#if uploading}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Upload class="h-4 w-4" />{/if}
+			{uploading ? 'Uploading…' : 'Upload EPUB'}
+		{:else}
+			<BookmarkPlus class="h-4 w-4" /> Add bookmark
+		{/if}
+	</button>
+{/snippet}
+
 <FixedBottomBar {widthClass}>
 	<div class="min-w-0 flex-1">
 		{#if actionsExpanded}
 			<div id="library-extra-actions" transition:slide={{ duration: motionMs(180) }}>
-				<button
-					type="button"
-					class="mb-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-stone-200 px-4 py-2 text-sm font-medium text-stone-800 hover:bg-stone-300 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
-					onclick={() => (addingBookmark = true)}
-				><BookmarkPlus class="h-4 w-4" /> Add bookmark</button>
+				<div class="mb-2">
+					{@render actionButton(latestAction === 'upload' ? 'bookmark' : 'upload', false)}
+				</div>
 			</div>
 		{/if}
-		<button
-			type="button"
-			class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-sm font-medium whitespace-nowrap text-white disabled:opacity-60"
-			disabled={uploading}
-			onclick={() => pickEl?.click()}
-		>{#if uploading}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Upload class="h-4 w-4" />{/if} {uploading ? 'Uploading…' : 'Upload EPUB'}</button>
+		{@render actionButton(latestAction, true)}
 	</div>
 	<button
 		type="button"

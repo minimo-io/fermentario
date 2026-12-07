@@ -10,17 +10,24 @@
 	import { youTubeWatchUrl } from '$lib/youtube';
 	import { drafts } from '$lib/drafts.svelte';
 	import { sameValues } from '$lib/draft-storage';
+	import { showToast } from '$lib/toast.svelte';
 	import type { Note } from '$lib/types';
 
 	let { data } = $props();
 	const app = getContext<AppContext>(APP_KEY);
 	type Extra = { date: string; cover: string | null | undefined };
 
+	// Saving keeps the editor open, so the route data stays at its first load.
+	// The editor compares against this note instead; it updates after each save.
+	// svelte-ignore state_referenced_locally
+	let currentNote = $state<Note>(data.note);
+
 	function noteBase(note: Note): Record<string, unknown> {
 		return {
 			title: note.title ?? '',
 			content: noteEditorText(note.content, note.rawContent, note.tags ?? []),
 			video: note.video ? youTubeWatchUrl(note.video) : '',
+			icon: note.icon ?? '',
 			date: datetimeLocalValue(note.created_at)
 		};
 	}
@@ -54,6 +61,8 @@
 	let video = $state(
 		asText(savedValues ?? {}, 'video') ?? (data.note.video ? youTubeWatchUrl(data.note.video) : '')
 	);
+	// svelte-ignore state_referenced_locally
+	let icon = $state(asText(savedValues ?? {}, 'icon') ?? data.note.icon ?? '');
 	let extra = $state<Extra>({
 		// svelte-ignore state_referenced_locally
 		date: typeof savedValues?.date === 'string' ? savedValues.date : datetimeLocalValue(data.note.created_at),
@@ -75,6 +84,7 @@
 		title = note.title ?? '';
 		content = noteEditorText(note.content, note.rawContent, note.tags ?? []);
 		video = note.video ? youTubeWatchUrl(note.video) : '';
+		icon = note.icon ?? '';
 		extra = { date: datetimeLocalValue(note.created_at), cover: undefined };
 	});
 
@@ -92,9 +102,11 @@
 		const nextTitle = asText(values, 'title');
 		const nextContent = asText(values, 'content');
 		const nextVideo = asText(values, 'video');
+		const nextIcon = asText(values, 'icon');
 		if (nextTitle !== null) title = nextTitle;
 		if (nextContent !== null) content = nextContent;
 		if (nextVideo !== null) video = nextVideo;
+		if (nextIcon !== null) icon = nextIcon;
 		extra = {
 			date: typeof values.date === 'string' ? values.date : extra.date,
 			cover: coverOf(values, extra.cover)
@@ -104,8 +116,8 @@
 
 	function persist() {
 		touched = true;
-		const base = noteBase(data.note);
-		const values: Record<string, unknown> = { title, content, video, date: extra.date };
+		const base = noteBase(currentNote);
+		const values: Record<string, unknown> = { title, content, video, icon, date: extra.date };
 		if (extra.cover !== undefined) values.cover = extra.cover;
 		if (extra.cover === undefined && sameValues(values, base)) {
 			if (drafts.has('note', data.note.id)) drafts.clear('note', data.note.id);
@@ -120,11 +132,12 @@
 	}
 
 	function useSaved() {
-		void drafts.clear('note', data.note.id);
-		title = data.note.title ?? '';
-		content = noteEditorText(data.note.content, data.note.rawContent, data.note.tags ?? []);
-		video = data.note.video ? youTubeWatchUrl(data.note.video) : '';
-		extra = { date: datetimeLocalValue(data.note.created_at), cover: undefined };
+		void drafts.clear('note', currentNote.id);
+		title = currentNote.title ?? '';
+		content = noteEditorText(currentNote.content, currentNote.rawContent, currentNote.tags ?? []);
+		video = currentNote.video ? youTubeWatchUrl(currentNote.video) : '';
+		icon = currentNote.icon ?? '';
+		extra = { date: datetimeLocalValue(currentNote.created_at), cover: undefined };
 		resetToken += 1;
 		savedChanged = false;
 	}
@@ -135,7 +148,7 @@
 	}
 
 	function returnToNote() {
-		void goto(`/admin/notes/${data.note.id}`, { replaceState: true });
+		void goto(`/admin/notes/${currentNote.id}`, { replaceState: true });
 	}
 
 	async function saveNote(
@@ -143,44 +156,67 @@
 		nextVideo: string,
 		createdAt: number,
 		cover: string | null | undefined,
-		nextTitle: string
+		nextTitle: string,
+		nextIcon: string
 	) {
-		const saved = await app.notes.onEditNote(data.note.id, nextContent, nextVideo, createdAt, nextTitle);
+		const saved = await app.notes.onEditNote(currentNote.id, nextContent, nextVideo, createdAt, nextTitle, nextIcon);
+		let coverId = saved.coverId ?? null;
 		if (cover !== undefined) {
 			if (cover === null) {
 				const response = await fetch(`/api/notes/${saved.id}/photo`, { method: 'DELETE' });
 				if (!response.ok) throw new Error('Could not remove the cover image.');
 				app.notes.onCoverNote(saved, null);
+				coverId = null;
 			} else {
 				const response = await fetch(`/api/notes/${saved.id}/photo`, {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({ photo: cover })
 				});
-				const data = await response.json();
-				if (!response.ok) throw new Error(data?.error ?? 'Could not save the cover image.');
-				app.notes.onCoverNote(saved, data.id as string);
+				const photo = await response.json();
+				if (!response.ok) throw new Error(photo?.error ?? 'Could not save the cover image.');
+				app.notes.onCoverNote(saved, photo.id as string);
+				coverId = photo.id as string;
 			}
 		}
 		// The saved note is now the source of truth; the draft is obsolete.
-		drafts.clear('note', data.note.id);
-		await goto(`/admin/notes/${saved.id}`, { replaceState: true });
+		drafts.clear('note', currentNote.id);
+		savedChanged = false;
+		currentNote = { ...saved, coverId };
+		// Normalize the editor to what the server stored (trimmed title,
+		// canonical YouTube URL, current date when the field was empty), so
+		// the same values are not treated as pending changes.
+		title = saved.title ?? '';
+		content = noteEditorText(saved.content, saved.rawContent, saved.tags ?? []);
+		video = saved.video ? youTubeWatchUrl(saved.video) : '';
+		icon = saved.icon ?? '';
+		extra = { date: datetimeLocalValue(saved.created_at), cover: undefined };
+		showToast('Note saved. Close it?', 'success', false, {
+			duration: 5000,
+			dismissLabel: 'Keep editing',
+			action: {
+				label: 'Close note',
+				run: () => void goto(`/admin/notes/${saved.id}`, { replaceState: true })
+			}
+		});
+		return currentNote;
 	}
 </script>
 
 <svelte:head>
-	<title>Edit {data.note.title || 'note'} · fermentario</title>
+	<title>Edit {currentNote.title || 'note'} · fermentario</title>
 </svelte:head>
 
 {#key `${data.note.id}:${resetToken}`}
 	<NoteEditorPage
-		note={data.note}
+		note={currentNote}
 		{title}
 		{content}
 		{video}
+		{icon}
 		initialDate={extra.date}
 		initialCover={extra.cover}
-		coverId={data.note.coverId ?? null}
+		coverId={currentNote.coverId ?? null}
 		onTitle={(value) => {
 			title = value;
 			persist();
@@ -191,6 +227,10 @@
 		}}
 		onVideo={(value) => {
 			video = value;
+			persist();
+		}}
+		onIcon={(value) => {
+			icon = value;
 			persist();
 		}}
 		onDraft={onDraftExtra}

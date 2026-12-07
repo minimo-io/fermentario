@@ -14,14 +14,11 @@ export interface NotesContext {
 	refreshTimeline: () => Promise<void>;
 	featured: Note[];
 	notes: Note[];
-	/** The published-only filter pill state. */
-	publishedOnly: boolean;
-	onTogglePublished: () => void;
 	hasMore: boolean;
 	loadingMore: boolean;
 	onLoadMore: () => void;
 	onDeleteNote: (id: string) => void;
-	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string) => Promise<Note>;
+	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string) => Promise<Note>;
 	onToggleMonospace: (note: Note) => Promise<void>;
 	onFeatureNote: (note: Note) => void;
 	onPublishNote: (note: Note) => void;

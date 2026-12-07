@@ -1,6 +1,26 @@
 # Lessons Learned
 
-## Release: v0.29.0
+## Keeping the note editor open after save
+- When saving no longer navigates, the route data is stale. Keep a local
+  `currentNote`, pass it to `NoteEditorPage`, and update it with the saved note.
+  Reset the pending cover to `undefined` after save, or the editor still thinks
+  it has unsaved changes and Save stays enabled.
+- The close prompt is an actionable toast with a 5 s timer. Keep the timeout
+  as "keep editing"; only the explicit action navigates. Pause the timer while
+  the toast has focus, or keyboard users cannot reach the action.
+
+## Row titles and status pills
+- A non-wrapping flex row lets a long title and two pills shrink into each
+  other: the title wraps and the pill text breaks. Keep the title on one line,
+  give each pill `shrink-0 whitespace-nowrap`, and put the pills in their own
+  wrapping group. Apply the same pattern to every copy of the row.
+
+## Library action choice
+- Keep the last selected Library action in device storage and use it as the
+  visible bottom-bar action. The other action stays available through the
+  standard expandable bar; unavailable storage must not block either action.
+
+## Release: v0.30.0
 - Run the four release gates in order against the current build. The web
   smoke test uses the production build, not the development server.
 
@@ -3005,6 +3025,14 @@
   pane SVG is pointer-events:none, so harness taps must dispatch on the
   mark element itself.
 
+## Session: Note fullscreen and editor details
+- Optional editor details should follow the note data, not the viewport:
+  open the fold when an icon, title, video or cover is present; the date alone
+  is not optional metadata. A desktop media query must not force it open.
+- A distraction-free note view needs an in-app fallback as well as browser
+  fullscreen. A visible exit control and Escape must work in both modes,
+  including platforms that reject the Fullscreen API.
+
 ## Session: Ripio credentials + signed market quotes
 - Ripio Trade signs private GETs as `base64(HMAC-SHA256(secret, Timestamp +
   "GET" + Path))` with an EMPTY payload and the path WITHOUT query, sent as
@@ -3771,3 +3799,36 @@
   and blank line.
 - `withTrailingHashtags` now puts the fallback run on its own line, never on
   the last paragraph.
+
+## Session: Note icons
+- The icon is one optional emoji, so it belongs in its own `notes.icon` column
+  (migration 53), not in `content` or `title`. Search, export and the hashtag
+  splitter stay untouched.
+- The API normalizes the value (`normalizeIcon`): control characters, angle
+  brackets and anything beyond 16 code points are dropped, and a value that is
+  not made of emoji code points (including modifiers, ZWJ and regional
+  indicators) becomes empty. The picker only sends one emoji, but the route is
+  the trust boundary.
+- A flag-only PATCH must include `icon` in the condition that skips the
+  content rewrite. Otherwise changing the icon alone returns "empty note".
+- Add the icon to the draft base and values. `NoteEditorPage` compares against
+  that base to decide whether Save is enabled; without it, picking an icon
+  alone leaves Save disabled.
+- Escape must close the picker before the editor: the page and the two modal
+  forms each check `iconPickerOpen` first, so one Escape never discards the
+  draft.
+- Render the icon conditionally. An empty icon must add no markup, or the
+  smoke baseline changes for every note.
+
+## Session: The notes page must not call a pager method through the context
+- `+page.svelte` called `ctx.notes.applyPage(data, key)`. A hot-reloaded layout
+  without that method made the page throw `n.applyPage is not a function`; the
+  page and the shell can update at different times under HMR.
+- The layout owns the pager, so it must merge the route load itself: watch
+  `page.route.id === '/admin/notes'` and pass `page.data` to `pager.applyPage`.
+  The page then only reads the notes it renders. Never expose a method through
+  the context for a child to call back into the owner.
+- `applyPage` reads and writes the pager `$state`. Calling it from an `$effect`
+  without `untrack` re-runs the effect forever and ends in
+  `effect_update_depth_exceeded`. Read `page.data` in the effect, then wrap the
+  call in `untrack`. The page still updates because it reads `pager.notes`.
