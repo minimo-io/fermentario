@@ -37,6 +37,29 @@ export function applyTheme(theme: Theme): void {
 	document.documentElement.style.colorScheme = resolved;
 }
 
+/** Save and apply a theme choice from outside the Settings panel. */
+export function setThemePreference(theme: Theme): void {
+	if (typeof localStorage !== 'undefined') {
+		try {
+			const raw = localStorage.getItem('fermentario.config');
+			const config = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+			localStorage.setItem('fermentario.config', JSON.stringify({ ...config, theme }));
+		} catch {
+			localStorage.setItem('fermentario.config', JSON.stringify({ theme }));
+		}
+	}
+	applyTheme(theme);
+	if (typeof window !== 'undefined') {
+		window.dispatchEvent(new CustomEvent('fermentario:theme-change', { detail: theme }));
+	}
+}
+
+/** Flip the visible mode. `system` resolves to its current mode first, so
+ *  the next call always changes what you see. */
+export function toggleTheme(): void {
+	setThemePreference(resolveTheme(storedTheme()) === 'dark' ? 'light' : 'dark');
+}
+
 /** The theme saved by the app, or `system` when there is no config yet. */
 export function storedTheme(): Theme {
 	if (typeof localStorage === 'undefined') return DEFAULT_THEME;

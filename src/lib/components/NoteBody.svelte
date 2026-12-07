@@ -4,11 +4,13 @@
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import NoteLinkPills from '$lib/components/NoteLinkPills.svelte';
 	import NoteCover from '$lib/components/NoteCover.svelte';
-	import { renderNoteContent } from '$lib/note-links';
+	import { getNoteHeadings, renderNoteContent, type NoteHeading } from '$lib/note-links';
 	import { createNoteFold } from '$lib/note-fold.svelte';
 	import type { Note } from '$lib/types';
 	import { onMount, tick } from 'svelte';
 	import { showToast } from '$lib/toast.svelte';
+	import { slide } from 'svelte/transition';
+	import { motionMs } from '$lib/motion';
 
 	// ONE rendering of a note for the note rows and the two note pages: admin
 	// list, admin note page, public note page. Fixed order everywhere:
@@ -23,6 +25,7 @@
 		preview?: boolean;
 		showCover?: boolean;
 		removableTags?: boolean;
+		enableHighlights?: boolean;
 		onRemoveTag?: (tag: string) => void;
 		lang?: string;
 	};
@@ -33,10 +36,32 @@
 		preview = false,
 		showCover = true,
 		removableTags = false,
+		enableHighlights = false,
 		onRemoveTag
 	}: Props = $props();
+	let contentsOpen = $state(true);
+	type SavedHighlight = { id: string; quote: string; prefix: string; suffix: string };
+	type HighlightAction = { quote: string; prefix: string; suffix: string; top: number; left: number; removeId?: string };
+	let savedHighlights = $state<SavedHighlight[]>([]);
+	let highlightAction = $state<HighlightAction | null>(null);
+
+	type HeadingItem = NoteHeading & { children: HeadingItem[] };
+	const headings = $derived.by(() => {
+		if (variant !== 'page' || preview) return [];
+		const roots: HeadingItem[] = [];
+		const stack: HeadingItem[] = [];
+		for (const heading of getNoteHeadings(note.content, note.linkedNotes)) {
+			const item: HeadingItem = { ...heading, children: [] };
+			while (stack.length && stack.at(-1)!.level >= item.level) stack.pop();
+			if (stack.length) stack.at(-1)!.children.push(item);
+			else roots.push(item);
+			stack.push(item);
+		}
+		return roots;
+	});
 
 	const fold = createNoteFold();
+	const contentEl = $derived(fold.textEls[note.id] ?? null);
 	const html = $derived(renderNoteContent(note.content, note.linkedNotes, { publicUi, headings: variant === 'page' && !preview, noteId: preview ? undefined : note.id }));
 
 	function headingActions(node: HTMLElement) {
@@ -59,24 +84,211 @@
 
 	onMount(() => {
 		if (variant !== 'page' || preview) return;
-		const openHeading = async () => {
-			let id: string;
-			try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+		const openHeading = async (id: string) => {
 			if (!id) return;
 			await tick();
-			const heading = fold.textEls[note.id]?.querySelector<HTMLElement>('[id]');
 			const target = Array.from(fold.textEls[note.id]?.querySelectorAll<HTMLElement>('[id]') ?? []).find((el) => el.id === id);
-			if (!heading || !target) return;
+			if (!target) return;
 			if (fold.collapsed[note.id]) {
 				await fold.toggle(note.id);
 				await tick();
 			}
-			target.scrollIntoView({ block: 'start' });
+			target.scrollIntoView({
+				block: 'start',
+				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+			});
 		};
-		void openHeading();
-		window.addEventListener('hashchange', openHeading);
-		return () => window.removeEventListener('hashchange', openHeading);
+		const openHash = () => {
+			let id: string;
+			try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+			void openHeading(id);
+		};
+		const onContentsClick = (event: MouseEvent) => {
+			if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+			const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-note-heading]');
+			if (!link || !node?.contains(link)) return;
+			let id = link.dataset.noteHeading || link.hash.slice(1);
+			try { id = decodeURIComponent(id); } catch {}
+			if (!id) return;
+			event.preventDefault();
+			const url = new URL(window.location.href);
+			url.hash = id;
+			if (url.href !== window.location.href) history.pushState(null, '', url);
+			void openHeading(id);
+		};
+		const node = document.querySelector<HTMLElement>(`[data-note-contents="${CSS.escape(note.id)}"]`);
+		if (!node) return;
+		node.addEventListener('click', onContentsClick);
+		openHash();
+		window.addEventListener('hashchange', openHash);
+		window.addEventListener('popstate', openHash);
+		return () => {
+			node.removeEventListener('click', onContentsClick);
+			window.removeEventListener('hashchange', openHash);
+			window.removeEventListener('popstate', openHash);
+		};
 	});
+
+	onMount(() => {
+		if (!enableHighlights || variant !== 'page' || preview) return;
+		let disposed = false;
+		const applySavedHighlights = async () => {
+			const response = await fetch(`/api/notes/${encodeURIComponent(note.id)}/highlights`);
+			if (!response.ok) return;
+			const data = await response.json() as { highlights?: SavedHighlight[] };
+			if (disposed) return;
+			savedHighlights = data.highlights ?? [];
+			await tick();
+			applyHighlightMarks();
+		};
+		const showSelectionAction = () => {
+			const selection = window.getSelection();
+			const quote = selection?.toString() ?? '';
+			const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+			if (!quote.trim() || !range || !contentEl?.contains(range.commonAncestorContainer)) {
+				highlightAction = null;
+				return;
+			}
+			const rect = range.getBoundingClientRect();
+			const before = document.createRange();
+			before.selectNodeContents(contentEl);
+			before.setEnd(range.startContainer, range.startOffset);
+			const after = document.createRange();
+			after.selectNodeContents(contentEl);
+			after.setStart(range.endContainer, range.endOffset);
+			highlightAction = {
+				quote,
+				prefix: before.toString().slice(-64),
+				suffix: after.toString().slice(0, 64),
+				top: Math.max(8, rect.top - 48),
+				left: Math.max(8, Math.min(window.innerWidth - 152, rect.left + rect.width / 2 - 72))
+			};
+		};
+		const onClick = (event: MouseEvent) => {
+			const mark = (event.target as Element).closest<HTMLElement>('mark[data-note-highlight]');
+			if (!mark || !contentEl?.contains(mark)) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const rect = mark.getBoundingClientRect();
+			const id = mark.dataset.noteHighlight ?? '';
+			highlightAction = {
+				quote: mark.textContent ?? '',
+				prefix: '',
+				suffix: '',
+				removeId: id,
+				top: Math.max(8, rect.top - 48),
+				left: Math.max(8, Math.min(window.innerWidth - 152, rect.left + rect.width / 2 - 72))
+			};
+		};
+		contentEl?.addEventListener('mouseup', showSelectionAction);
+		contentEl?.addEventListener('touchend', showSelectionAction);
+		contentEl?.addEventListener('keyup', showSelectionAction);
+		contentEl?.addEventListener('click', onClick);
+		window.addEventListener('resize', showSelectionAction);
+		window.addEventListener('selectionchange', showSelectionAction);
+		void applySavedHighlights().catch(() => {});
+		return () => {
+			disposed = true;
+			contentEl?.removeEventListener('mouseup', showSelectionAction);
+			contentEl?.removeEventListener('touchend', showSelectionAction);
+			contentEl?.removeEventListener('keyup', showSelectionAction);
+			contentEl?.removeEventListener('click', onClick);
+			window.removeEventListener('resize', showSelectionAction);
+			window.removeEventListener('selectionchange', showSelectionAction);
+		};
+	});
+
+	function textNodes(root: HTMLElement): { node: Text; start: number; end: number }[] {
+		const result: { node: Text; start: number; end: number }[] = [];
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		let offset = 0;
+		while (walker.nextNode()) {
+			const node = walker.currentNode as Text;
+			if (node.parentElement?.closest('.heading-copy')) continue;
+			const start = offset;
+			offset += node.data.length;
+			result.push({ node, start, end: offset });
+		}
+		return result;
+	}
+
+	function applyHighlightMarks() {
+		if (!contentEl) return;
+		for (const saved of savedHighlights) {
+			if (contentEl.querySelector(`mark[data-note-highlight="${CSS.escape(saved.id)}"]`)) continue;
+			const nodes = textNodes(contentEl);
+			const text = nodes.map(({ node }) => node.data).join('');
+			let match = -1;
+			let bestScore = -1;
+			let from = 0;
+			while ((from = text.indexOf(saved.quote, from)) !== -1) {
+				const prefix = text.slice(Math.max(0, from - saved.prefix.length), from);
+				const suffix = text.slice(from + saved.quote.length, from + saved.quote.length + saved.suffix.length);
+				let score = 0;
+				for (let i = 1; i <= Math.min(prefix.length, saved.prefix.length); i++) {
+					if (prefix.slice(-i) !== saved.prefix.slice(-i)) break;
+					score++;
+				}
+				for (let i = 0; i < Math.min(suffix.length, saved.suffix.length); i++) {
+					if (suffix[i] !== saved.suffix[i]) break;
+					score++;
+				}
+				if (score > bestScore) { bestScore = score; match = from; }
+				from += Math.max(1, saved.quote.length);
+			}
+			if (match < 0) continue;
+			const startNode = nodes.find((entry) => match >= entry.start && match < entry.end);
+			const endPosition = match + saved.quote.length;
+			const endNode = nodes.find((entry) => endPosition > entry.start && endPosition <= entry.end);
+			if (!startNode || !endNode) continue;
+			const range = document.createRange();
+			range.setStart(startNode.node, match - startNode.start);
+			range.setEnd(endNode.node, endPosition - endNode.start);
+			const mark = document.createElement('mark');
+			mark.className = 'note-highlight';
+			mark.dataset.noteHighlight = saved.id;
+			mark.title = 'Saved highlight';
+			mark.append(range.extractContents());
+			range.insertNode(mark);
+		}
+	}
+
+	async function saveHighlight() {
+		if (!highlightAction) return;
+		try {
+			const response = await fetch(`/api/notes/${encodeURIComponent(note.id)}/highlights`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(highlightAction)
+			});
+			const data = await response.json();
+			if (!response.ok) throw new Error(data.error ?? 'Could not save highlight.');
+			savedHighlights = [...savedHighlights, data.highlight as SavedHighlight];
+			highlightAction = null;
+			window.getSelection()?.removeAllRanges();
+			await tick();
+			applyHighlightMarks();
+			showToast('Highlight saved.', 'success');
+		} catch (error) {
+			showToast(error instanceof Error ? error.message : 'Could not save highlight.');
+		}
+	}
+
+	async function removeHighlight() {
+		const id = highlightAction?.removeId;
+		if (!id || !contentEl) return;
+		try {
+			const response = await fetch(`/api/notes/${encodeURIComponent(note.id)}/highlights/${encodeURIComponent(id)}`, { method: 'DELETE' });
+			if (!response.ok) throw new Error('Could not remove highlight.');
+			const mark = contentEl.querySelector<HTMLElement>(`mark[data-note-highlight="${CSS.escape(id)}"]`);
+			if (mark) mark.replaceWith(...Array.from(mark.childNodes));
+			savedHighlights = savedHighlights.filter((highlight) => highlight.id !== id);
+			highlightAction = null;
+			showToast('Highlight removed.', 'success');
+		} catch (error) {
+			showToast(error instanceof Error ? error.message : 'Could not remove highlight.');
+		}
+	}
 </script>
 
 {#if note.coverId && showCover}
@@ -101,6 +313,20 @@
 
 {#if (note.linkedNotes?.length ?? 0) > 0}
 	<div class="mb-1.5"><NoteLinkPills links={note.linkedNotes ?? []} {publicUi} /></div>
+{/if}
+
+{#if headings.length > 0}
+	<nav data-note-contents={note.id} class="my-4 rounded-xl border border-stone-200/80 bg-stone-50/80 px-4 py-3 dark:border-stone-800 dark:bg-stone-950/50" aria-label="Note contents">
+		<button type="button" class="flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400" aria-expanded={contentsOpen} onclick={() => (contentsOpen = !contentsOpen)}>
+			<span>Contents</span>
+			<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {contentsOpen ? '' : '-rotate-90'}" />
+		</button>
+		{#if contentsOpen}
+			<div class="pt-1" transition:slide={{ duration: motionMs(180) }}>
+				{@render headingItems(headings)}
+			</div>
+		{/if}
+	</nav>
 {/if}
 
 {#if !preview && (fold.collapsed[note.id] || fold.foldable[note.id])}
@@ -149,10 +375,39 @@
 		class="note-markdown whitespace-normal text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''}">{@html html}</div>
 {/if}
 
+{#if highlightAction}
+	<div class="fixed z-[60] flex min-h-10 items-center rounded-full border border-stone-300 bg-white p-1 shadow-xl dark:border-stone-700 dark:bg-stone-900" style:top="{highlightAction.top}px" style:left="{highlightAction.left}px">
+		<button type="button" class="rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-stone-950" onmousedown={(event) => event.preventDefault()} onclick={() => highlightAction?.removeId ? void removeHighlight() : void saveHighlight()}>
+			{highlightAction.removeId ? 'Remove highlight' : 'Highlight'}
+		</button>
+	</div>
+{/if}
+
+{#snippet headingItems(items: HeadingItem[])}
+	<ul class="space-y-0.5">
+		{#each items as heading (heading.id)}
+			<li>
+				<a data-note-heading={heading.id} class="block rounded px-1 py-0.5 text-sm text-stone-600 hover:text-stone-950 hover:underline dark:text-stone-300 dark:hover:text-white" href="#{heading.id}">{heading.text}</a>
+				{#if heading.children.length > 0}
+					<div class="ml-3 border-l border-stone-200 pl-2 dark:border-stone-700">
+						{@render headingItems(heading.children)}
+					</div>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
 <style>
 	/* Preserve line breaks in paragraph text, not the formatting newlines
 	   emitted between Markdown block and list elements. */
 	:global(.note-markdown p) { white-space: pre-line; }
+	:global(.note-markdown mark.note-highlight) {
+		background: rgb(250 204 21 / 28%);
+		border-bottom: 2px solid #d4a017;
+		color: inherit;
+		padding: 0 0.04em;
+	}
 	:global(.note-markdown > * + *) {
 		margin-top: 0.65em;
 	}
@@ -165,6 +420,7 @@
 		font-weight: 700;
 		line-height: 1.25;
 		margin-top: 0.85em;
+		scroll-margin-top: 1rem;
 	}
 	:global(.note-markdown h1) { font-size: 1.45em; }
 	:global(.note-markdown h2) { font-size: 1.3em; }

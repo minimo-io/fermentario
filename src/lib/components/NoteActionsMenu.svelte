@@ -86,7 +86,6 @@
 	<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-2 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
 		<div class="px-3.5 pb-2 pt-3">
 			<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Note actions</h2>
-			<p class="mt-0.5 line-clamp-2 text-xs text-stone-500 dark:text-stone-400">{note.content}</p>
 		</div>
 		<div class="flex flex-col">
 			{#if onOpen}

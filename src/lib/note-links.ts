@@ -1,4 +1,4 @@
-import MarkdownIt from 'markdown-it';
+import MarkdownIt, { type Token } from 'markdown-it';
 import type { StateInline } from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
 import { linkifyUrls } from '$lib/linkify-url';
@@ -15,6 +15,8 @@ type MarkdownEnvironment = {
 	links: Record<string, LinkRef>;
 	publicUi: boolean;
 };
+
+export type NoteHeading = { id: string; text: string; level: number };
 
 const markdown = new MarkdownIt({
 	html: false,
@@ -122,7 +124,33 @@ export function renderNoteContent(
 	for (const l of links ?? []) map[l.id] = l;
 	const env = { links: map, publicUi: opts.publicUi ?? false };
 	const tokens = markdown.parse(source, env);
+	const headingList = headingsFromTokens(tokens, map);
+	for (const heading of headingList) {
+		const token = tokens[heading.tokenIndex]!;
+		if (opts.headings) token.attrSet('id', heading.id);
+		if (opts.noteId && tokens[heading.tokenIndex + 1]?.children) {
+			const button = new MarkdownIt.Token('html_inline', '', 0);
+			button.content = ` <button type="button" class="heading-copy" data-heading="${escAttr(heading.id)}" aria-label="Copy link to ${escAttr(heading.text || 'heading')}" title="Copy heading link">#</button>`;
+			tokens[heading.tokenIndex + 1]?.children?.push(button);
+		}
+	}
+	return markdown.renderer.render(tokens, markdown.options, env);
+}
+
+/** Derive the same stable, duplicate-safe heading ids used in rendered pages. */
+export function getNoteHeadings(source: string, links?: LinkRef[]): NoteHeading[] {
+	const map: Record<string, LinkRef> = {};
+	for (const link of links ?? []) map[link.id] = link;
+	const tokens = markdown.parse(source, { links: map, publicUi: false });
+	return headingsFromTokens(tokens, map).map(({ tokenIndex: _tokenIndex, ...heading }) => heading);
+}
+
+function headingsFromTokens(
+	tokens: Token[],
+	map: Record<string, LinkRef>
+): (NoteHeading & { tokenIndex: number })[] {
 	const used = new Set<string>();
+	const result: (NoteHeading & { tokenIndex: number })[] = [];
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i]!;
 		if (token.type !== 'heading_open') continue;
@@ -133,17 +161,12 @@ export function renderNoteContent(
 		).join('');
 		const base = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 			.replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/[\s-]+/g, '-') || 'heading';
-		let slug = base;
-		for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
-		used.add(slug);
-		if (opts.headings) token.attrSet('id', slug);
-		if (opts.noteId && inline?.children) {
-			const button = new MarkdownIt.Token('html_inline', '', 0);
-			button.content = ` <button type="button" class="heading-copy" data-heading="${escAttr(slug)}" aria-label="Copy link to ${escAttr(text || 'heading')}" title="Copy heading link">#</button>`;
-			inline.children.push(button);
-		}
+		let id = base;
+		for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+		used.add(id);
+		result.push({ id, text: text || 'Untitled heading', level: Number(token.tag.slice(1)), tokenIndex: i });
 	}
-	return markdown.renderer.render(tokens, markdown.options, env);
+	return result;
 }
 
 /** Links-only pipeline for surfaces that stay markdown-free (principles):

@@ -21,6 +21,32 @@ import QrCode from '@lucide/svelte/icons/qr-code';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
 import { vault } from '$lib/vault.svelte';
+import SunMoon from '@lucide/svelte/icons/sun-moon';
+import { toggleTheme } from '$lib/theme';
+import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+
+async function toggleAllExpandableSections() {
+	const selector = 'button[aria-expanded]';
+	const collapsed = () => [...document.querySelectorAll<HTMLButtonElement>(selector)]
+		.filter((button) => button.getAttribute('aria-expanded') === 'false');
+	const expand = collapsed().length > 0;
+
+	if (!expand) {
+		for (const button of document.querySelectorAll<HTMLButtonElement>(selector)) {
+			if (button.getAttribute('aria-expanded') === 'true') button.click();
+		}
+		return;
+	}
+
+	// Expanding a parent can mount nested disclosure buttons. Repeat after each
+	// render until every reachable disclosure is open.
+	for (let pass = 0; pass < 20; pass++) {
+		const pending = collapsed();
+		if (pending.length === 0) return;
+		for (const button of pending) button.click();
+		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+	}
+}
 
 export interface CommandDef {
 	/** Lowercase, unique, at least two characters. This is the execution key. */
@@ -36,6 +62,23 @@ export interface CommandDef {
 }
 
 export const COMMANDS: CommandDef[] = [
+	{
+		code: 'fold',
+		aliases: ['unfold'],
+		label: 'Toggle all expandable sections',
+		description: 'Expand all collapsed sections, or collapse all when they are open.',
+		keywords: ['collapse', 'expand', 'chevron', 'featured', 'sections', 'all'],
+		icon: ChevronsUpDown,
+		run: toggleAllExpandableSections
+	},
+	{
+		code: 'theme',
+		label: 'Toggle light and dark mode',
+		description: 'Switch between light and dark mode.',
+		keywords: ['appearance', 'color', 'colours', 'day', 'night', 'light', 'dark'],
+		icon: SunMoon,
+		run: () => toggleTheme()
+	},
 	{
 		code: 'vault',
 		label: 'Open password vault',

@@ -1119,6 +1119,43 @@ const noteIcon: Migration = {
 	}
 };
 
+/** Saved note text selections and the server-side Telegram reminder schedule. */
+const noteHighlightsAndTelegram: Migration = {
+	version: 54,
+	name: 'note-highlights-telegram-reminders',
+	up(db) {
+		db.exec(`
+			CREATE TABLE IF NOT EXISTS note_highlights (
+				id         TEXT PRIMARY KEY,
+				note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+				quote      TEXT NOT NULL,
+				prefix     TEXT NOT NULL DEFAULT '',
+				suffix     TEXT NOT NULL DEFAULT '',
+				created_at INTEGER NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_note_highlights_note ON note_highlights (note_id, created_at);
+			CREATE TABLE IF NOT EXISTS telegram_reminder_config (
+				id             INTEGER PRIMARY KEY CHECK (id = 1),
+				enabled        INTEGER NOT NULL DEFAULT 0,
+				send_time      TEXT NOT NULL DEFAULT '09:00',
+				timezone       TEXT NOT NULL DEFAULT 'UTC',
+				last_sent_day  TEXT NOT NULL DEFAULT '',
+				updated_at     INTEGER NOT NULL DEFAULT 0
+			);
+			INSERT OR IGNORE INTO telegram_reminder_config (id) VALUES (1);
+		`);
+	}
+};
+
+/** The note shown from the admin Mantra button. */
+const adminMantraNote: Migration = {
+	version: 55,
+	name: 'admin-mantra-note',
+	up(db) {
+		addColumn(db, 'admin_config', 'mantra_note_id', 'TEXT');
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1172,7 +1209,9 @@ export const MIGRATIONS: Migration[] = [
 	noteCommentsEnabled,
 	noteRawContent,
 	libraryBookmarks,
-	noteIcon
+	noteIcon,
+	noteHighlightsAndTelegram,
+	adminMantraNote
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

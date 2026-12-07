@@ -355,6 +355,7 @@
 					<NoteBody
 						{note}
 						variant="page"
+						enableHighlights
 						removableTags
 						onRemoveTag={removeTag}
 						{lang}

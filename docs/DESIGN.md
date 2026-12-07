@@ -67,7 +67,10 @@ sizing. Consult this before changing any of them.
   to pick a note or principle; the `[[id]]` token renders as the shared link
   pill, with the label resolved live. It renders only when the text is not
   empty. A Slogan toggle collapses the card; remember that choice in
-  `localStorage` (`ferm:slogan-collapsed`). It never appears on the public
+  `localStorage` (`ferm:slogan-collapsed`). In Settings → General, configure
+  the slogan text and optional Mantra note together under one Save reminder
+  button. Show a Mantra button at the slogan header's top-right; it opens the
+  configured note page like any other note. The card never appears on public
   pages or in the bare EPUB reader.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
@@ -82,7 +85,9 @@ sizing. Consult this before changing any of them.
   that file and every new command to the registry in the same change; AGENTS.md
   makes it a rule. Shortcut chips use `Kbd always` so they stay visible on
   small screens. The Commands tab explains `:`, the code, and the
-  bare exact-code search.
+  bare exact-code search. The `fold` command expands every collapsed disclosure
+  on the current page, or collapses all when none are collapsed; it clicks the
+  existing accessible controls so their saved state stays in sync.
   The heatmap is the one view that needs more room than
   672px for its 53-column grid, so its grid scrolls horizontally inside the
   container rather than widening the page.
@@ -105,9 +110,22 @@ sizing. Consult this before changing any of them.
   task lists, headings, links and code. Keep editors as raw text. Treat
   `[[uuid]]` as a Markdown inline extension so references remain clickable
   outside code spans and fences. Disable raw HTML and sanitize rendered output.
-  Markdown headings have copy-link controls on hover, keyboard focus and touch.
+   Markdown headings have copy-link controls on hover, keyboard focus and touch.
   Heading links open the single note at the heading; duplicate headings use
-  numeric suffixes. Opening a heading expands a folded note.
+   numeric suffixes. The single-note contents index is nested by heading level,
+   toggles with the shared 180 ms fold motion, and scrolls smoothly without an
+   initial browser jump; reduced-motion preferences use an immediate scroll.
+   Admin note pages let the reader select text and save a private highlight.
+   Store its quote and nearby context in the journal so it can be restored
+   across devices; render it with a soft gold fill and gold bottom border.
+- **Notifications**: Settings → Notifications contains one section per
+  notification channel, such as Telegram. The Telegram section stores the bot
+  token as a server credential and the chat ID, daily send time and IANA
+  timezone selected from a dropdown of supported IANA zones. The production
+  server checks pending Library bookmarks once per
+  minute and sends at most one reminder per local day. Keep the token out of
+  responses and logs. A browser service worker cannot run a reliable schedule
+  while closed, so this job runs in the always-on server process.
 - **Read aloud**: the current implementation uses the browser/device speech
   service, not an AI model. Settings → Voice lists system voices, lets the user
   select one and test it. If speech is unsupported or fails to start, show a
@@ -751,13 +769,17 @@ off venue shows a Watch badge and one `Enable` button. The
   the home page (and tag pages) render two timelines at once (featured
   section + history) that hold the same ids, so a per-instance map with a
   shared storage key let the last fold wipe earlier ones. Storage loads
-  once per page view and is only pruned on expand. Note text renders light
-  markdown — `**bold**` and `*italic*` only
+   once per page view and is only pruned on expand. Note text renders light
+   markdown — `**bold**` and `*italic*` only
   (`src/lib/markdown-inline.ts`, escape-first then two tag rules) — in the
   timeline (folded and full) and the note page; editors, copies and
   exports stay raw. The fold lives in `src/lib/note-fold.svelte.ts`, so the
   public homepage folds exactly like the admin list, with the same storage
-  key. Single-note pages show the full body and do not fold.
+   key. Single-note pages show the full body and do not fold.
+ - **Note contents index**: single-note pages show an automatic nested index
+   when Markdown headings exist. Use the same duplicate-safe heading ids as
+   heading links, and scroll to the selected heading smoothly unless the
+   reader requests reduced motion.
 - **Note links**: `[[uuid]]` links to a note or a principle — notes resolve
   first, then principles — and the label always renders live from the
   target's first line, both inline (as a pill) and in the linked-entries pill
@@ -952,6 +974,7 @@ Pick an existing size instead of inventing a new one:
 | CopyFallback | `max-w-lg` |
 | ModelsModal | `w-[min(92vw,30rem)]` |
 | GlobalSearch | `max-w-xl` |
+| SettingsModal | `max-w-2xl` |
 | QuickNoteModal | `max-w-2xl`, `h-[min(80dvh,44rem)]` |
 
 `EditNoteDialog`, `CommentModal` and the edit-principle dialog have a full-screen
@@ -1055,8 +1078,11 @@ decide, and late content (status chips, test results) gets clipped.
   like the notes standard — never inline in the title row. Drag and `↑/↓` reorder only
   within a group; a cross-group drop cancels. The Add button carries the same
   desktop shortcut as the To-Do Add
-  button: `⌘⇧A` on Mac, `Ctrl+Shift+A` elsewhere. The hint is hidden on touch,
-  and the handler ignores editable targets and open dialogs.
+   button: `⌘⇧A` on Mac, `Ctrl+Shift+A` elsewhere. The hint is hidden on touch,
+   and the handler ignores editable targets and open dialogs. Add opens in the
+   same full-viewport writing surface as New note by default, with Close/Create
+   at the top, the optional video URL above, and the principle text using the
+   remaining height.
 - **Global search** (`GlobalSearch.svelte`) mounts once in the root layout, so
   `Cmd/Ctrl+K` works on every journal route. The home header Search pill (after
   Tags) is the discoverable trigger; it is icon-only on phones. The palette is

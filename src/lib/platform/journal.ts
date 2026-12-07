@@ -184,11 +184,12 @@ export const PUBLIC_CONFIG_DEFAULT: PublicConfig = {
  *  are never stored, so an edit to the target never leaves a stale pill. */
 export interface AdminConfig {
 	motto: string;
+	mantraNoteId: string | null;
 	updatedAt: number;
 	links: LinkRef[];
 }
 
-export const ADMIN_CONFIG_DEFAULT: AdminConfig = { motto: '', updatedAt: 0, links: [] };
+export const ADMIN_CONFIG_DEFAULT: AdminConfig = { motto: '', mantraNoteId: null, updatedAt: 0, links: [] };
 
 /** One Library entry: EPUB metadata plus the last reading position. The
  *  bytes never ride along — `getBookBytes` is the only reader. */
@@ -1093,6 +1094,7 @@ export function createJournal(db: SqlDb) {
 		const updated = Number(input.updatedAt ?? input.updated_at);
 		return {
 			motto: sanitizeMotto(input.motto),
+			mantraNoteId: typeof input.mantraNoteId === 'string' && input.mantraNoteId.trim() ? input.mantraNoteId.trim() : null,
 			updatedAt: Number.isFinite(updated) ? Math.max(0, Math.trunc(updated)) : 0,
 			links: []
 		};
@@ -1102,9 +1104,9 @@ export function createJournal(db: SqlDb) {
 		let config = ADMIN_CONFIG_DEFAULT;
 		try {
 			const row = db
-				.prepare('SELECT motto, updated_at FROM admin_config WHERE id = 1')
-				.get() as unknown as { motto: string; updated_at: number } | undefined;
-			if (row) config = sanitizeAdminConfig({ motto: row.motto, updatedAt: row.updated_at });
+				.prepare('SELECT motto, mantra_note_id, updated_at FROM admin_config WHERE id = 1')
+				.get() as unknown as { motto: string; mantra_note_id: string | null; updated_at: number } | undefined;
+			if (row) config = sanitizeAdminConfig({ motto: row.motto, mantraNoteId: row.mantra_note_id, updatedAt: row.updated_at });
 		} catch {
 			// Migration 43 creates the row. Older databases fall back safely.
 			config = ADMIN_CONFIG_DEFAULT;
@@ -1120,9 +1122,9 @@ export function createJournal(db: SqlDb) {
 	function setAdminConfig(input: Partial<AdminConfig>): AdminConfig {
 		const next = sanitizeAdminConfig({ ...getAdminConfig(), ...input, updatedAt: Date.now() });
 		db.prepare(
-			`INSERT INTO admin_config (id, motto, updated_at) VALUES (1, ?, ?)
-			 ON CONFLICT (id) DO UPDATE SET motto = excluded.motto, updated_at = excluded.updated_at`
-		).run(next.motto, next.updatedAt);
+			`INSERT INTO admin_config (id, motto, mantra_note_id, updated_at) VALUES (1, ?, ?, ?)
+			 ON CONFLICT (id) DO UPDATE SET motto = excluded.motto, mantra_note_id = excluded.mantra_note_id, updated_at = excluded.updated_at`
+		).run(next.motto, next.mantraNoteId, next.updatedAt);
 		return getAdminConfig();
 	}
 

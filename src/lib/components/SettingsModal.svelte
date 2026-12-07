@@ -8,10 +8,11 @@
 	import NostrPanel from '$lib/components/NostrPanel.svelte';
 	import DatabasePanel from '$lib/components/DatabasePanel.svelte';
 	import VoicePanel from '$lib/components/VoicePanel.svelte';
+	import TelegramPanel from '$lib/components/TelegramPanel.svelte';
 	import type { SpeechLang } from '$lib/speech';
 
 	type Lang = 'en' | 'es' | 'pt';
-	type Tab = 'general' | 'voice' | 'trading' | 'nostr' | 'database';
+	type Tab = 'general' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database';
 
 	type Props = {
 		entriesLang: Lang;
@@ -22,10 +23,11 @@
 		onNotePreview: (enabled: boolean) => void;
 		sections: { id: string; label: string }[];
 		motto: string;
+		mantraNoteId: string | null;
 		tab: Tab;
 		onTab: (t: Tab) => void;
 		onClose: () => void;
-		onSaveMotto: (value: string) => Promise<void>;
+		onSaveReminder: (value: string, mantraNoteId: string | null) => Promise<void>;
 		onSaveLanguages: (p: { entriesLang: Lang }) => void;
 		onVoice: (voiceURI: string) => void;
 		onWidth: (w: ContentWidth) => void;
@@ -35,9 +37,9 @@
 	};
 	let {
 		entriesLang, voiceURI, contentWidth, theme, sections, notePreview, onNotePreview,
-		motto, tab,
+		motto, mantraNoteId, tab,
 		onTab, onClose, onVoice,
-		onSaveMotto, onSaveLanguages, onWidth, onSections, onTheme, onRestoreStart
+		onSaveReminder, onSaveLanguages, onWidth, onSections, onTheme, onRestoreStart
 	}: Props = $props();
 
 	const TABS: { id: Tab; label: string }[] = [
@@ -45,6 +47,7 @@
 		{ id: 'voice', label: 'Voice' },
 		{ id: 'trading', label: 'Trading' },
 		{ id: 'nostr', label: 'Nostr' },
+		{ id: 'notifications', label: 'Notifications' },
 		{ id: 'database', label: 'Database' }
 	];
 
@@ -77,7 +80,7 @@
 	onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
 	transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 >
-	<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-5 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
+	<div class="w-full max-w-2xl rounded-2xl bg-white dark:bg-stone-900 p-5 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
 		<div class="mb-4 flex items-center justify-between">
 			<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Settings</h2>
 			<button class="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300" aria-label="Close" onclick={onClose}>&times;</button>
@@ -100,13 +103,15 @@
 		>
 			<div bind:this={bodyEl}>
 				{#if tab === 'general'}
-					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {notePreview} {onNotePreview} {onSaveMotto} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
+					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {mantraNoteId} {notePreview} {onNotePreview} {onSaveReminder} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
 				{:else if tab === 'voice'}
 					<VoicePanel lang={entriesLang as SpeechLang} {voiceURI} {onVoice} />
 				{:else if tab === 'trading'}
 					<RipioPanel />
 				{:else if tab === 'nostr'}
 					<NostrPanel />
+				{:else if tab === 'notifications'}
+					<TelegramPanel />
 				{:else}
 					<DatabasePanel {onRestoreStart} />
 				{/if}

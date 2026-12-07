@@ -613,32 +613,29 @@
 
 {#if adding}
 	<div
-		class="fixed inset-0 z-50 grid place-items-center bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4"
+		class="fixed inset-0 z-50 flex h-dvh min-h-0 flex-col bg-white dark:bg-stone-900"
 		role="dialog"
 		aria-modal="true"
 		aria-label="New principle"
 		tabindex="-1"
-		onclick={(e) => { if (e.target === e.currentTarget) adding = false; }}
 		onkeydown={(e) => { if (e.key === 'Escape') adding = false; }}
 		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 	>
-		<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-5 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-			<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">New principle</h2>
-			<div class="relative">
-				<textarea
-					bind:this={draftField}
-					rows="3"
-					class="mt-3 max-h-[50dvh] min-h-24 w-full resize-none rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 text-base leading-snug text-stone-800 dark:text-stone-200 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-stone-400 dark:focus:border-stone-600"
-					placeholder="State the principle… (#tags work anywhere)"
-					aria-label="Principle text"
-					value={draft}
-					oninput={(e) => (draft = e.currentTarget.value)}
-					onkeydown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(); }}
-				></textarea>
-				<NoteFinder textarea={draftField} />
-			</div>
-			<p class="mt-1.5 text-[11px] leading-snug text-stone-400 dark:text-stone-500">A leading (group) files it under that group; #tags retag it.</p>
-			<label class="mt-3 block text-xs font-medium text-stone-500 dark:text-stone-400" for="draft-video">YouTube URL (optional)</label>
+		<div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-2 px-6 pt-6">
+			<button
+				type="button"
+				class="rounded-full border border-stone-300 px-4 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
+				onclick={() => (adding = false)}
+			>Close</button>
+			<button
+				type="button"
+				class="rounded-full bg-stone-900 px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50 dark:bg-stone-700"
+				disabled={!draft.trim()}
+				onclick={() => void add()}
+			>Create</button>
+		</div>
+		<div class="mx-auto mt-3 w-full max-w-2xl px-6">
+			<label class="block text-xs font-medium text-stone-500 dark:text-stone-400" for="draft-video">YouTube URL (optional)</label>
 			<input
 				id="draft-video"
 				class="mt-1 w-full rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 text-base text-stone-800 dark:text-stone-200 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-stone-400 dark:focus:border-stone-600"
@@ -647,19 +644,19 @@
 				placeholder="https://www.youtube.com/watch?v=…"
 				inputmode="url"
 			/>
-			<div class="mt-4 flex justify-end gap-2">
-				<button
-					type="button"
-					class="rounded-full border border-stone-200 dark:border-stone-800 px-4 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => (adding = false)}
-				>Cancel</button>
-				<button
-					type="button"
-					class="rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 dark:hover:bg-stone-600 disabled:opacity-50"
-					disabled={!draft.trim()}
-					onclick={() => void add()}
-				>Create</button>
-			</div>
+			<p class="mt-1.5 text-[11px] leading-snug text-stone-400 dark:text-stone-500">A leading (group) files it under that group; #tags retag it.</p>
+		</div>
+		<div class="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
+			<textarea
+				bind:this={draftField}
+				class="h-full w-full resize-none bg-transparent text-base leading-relaxed text-stone-800 outline-none dark:text-stone-200"
+				placeholder="State the principle… (#tags work anywhere)"
+				aria-label="Principle text"
+				value={draft}
+				oninput={(e) => (draft = e.currentTarget.value)}
+				onkeydown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(); }}
+			></textarea>
+			<NoteFinder textarea={draftField} />
 		</div>
 	</div>
 {/if}

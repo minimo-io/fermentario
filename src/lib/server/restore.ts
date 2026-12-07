@@ -54,6 +54,7 @@ export interface RestoreCounts {
 	b3Tickers: number;
 	books: number;
 	bookNotes: number;
+	noteHighlights: number;
 }
 
 function sqlString(value: string): string {
@@ -174,6 +175,7 @@ export function copyUploadIntoTarget(
 		// principles owns tags and comments. notes_fts is virtual with no
 		// foreign key, so it is emptied explicitly.
 		const statements: string[] = [
+			'DELETE FROM note_highlights',
 			'DELETE FROM notes',
 			'DELETE FROM notes_fts',
 			'DELETE FROM shopping_extras',
@@ -182,6 +184,7 @@ export function copyUploadIntoTarget(
 			'DELETE FROM library_bookmark_comments',
 			'DELETE FROM library_bookmarks',
 			'DELETE FROM api_credentials',
+			'DELETE FROM telegram_reminder_config',
 			// The target is already migrated to the latest schema, so the
 			// stock tables always exist. Clear them even when the backup is
 			// older than them; a replace must not leave rows behind.
@@ -205,13 +208,19 @@ export function copyUploadIntoTarget(
 		if (has('holdings')) statements.push('DELETE FROM holding_value_history', 'DELETE FROM portfolio_value_history', 'DELETE FROM holding_actions', 'DELETE FROM holdings', 'DELETE FROM fx_rates', 'DELETE FROM category_goals', 'DELETE FROM category_value_goals');
 
 		statements.push(
-			`INSERT INTO notes (id, content, created_at, updated_at, featured, video, published, monospace)
+			`INSERT INTO notes (id, content, created_at, updated_at, featured, video, published, monospace, icon, raw_content)
 				SELECT id, content, created_at, updated_at,
 					${column('notes', 'featured', '0')}, ${column('notes', 'video', "''")}, ${column('notes', 'published', '0')},
-					${column('notes', 'monospace', '0')}
+					${column('notes', 'monospace', '0')}, ${column('notes', 'icon', "''")},
+					${column('notes', 'raw_content', "''")}
 				FROM backup.notes`,
 			'INSERT INTO note_tags (note_id, tag) SELECT note_id, tag FROM backup.note_tags'
 		);
+		if (has('note_highlights')) {
+			statements.push(
+				'INSERT INTO note_highlights (id, note_id, quote, prefix, suffix, created_at) SELECT id, note_id, quote, prefix, suffix, created_at FROM backup.note_highlights'
+			);
+		}
 		if (has('note_photos')) {
 			statements.push(
 				'DELETE FROM note_photos',
@@ -409,6 +418,18 @@ export function copyUploadIntoTarget(
 				'INSERT INTO api_credentials (service, token, secret, updated_at) SELECT service, token, secret, updated_at FROM backup.api_credentials'
 			);
 		}
+		if (has('telegram_reminder_config')) {
+			statements.push(
+				`INSERT INTO telegram_reminder_config (id, enabled, send_time, timezone, last_sent_day, updated_at)
+					SELECT 1, ${column('telegram_reminder_config', 'enabled', '0')},
+						${column('telegram_reminder_config', 'send_time', "'09:00'")},
+						${column('telegram_reminder_config', 'timezone', "'UTC'")},
+						${column('telegram_reminder_config', 'last_sent_day', "''")},
+						${column('telegram_reminder_config', 'updated_at', '0')}
+					FROM backup.telegram_reminder_config WHERE id = 1`
+			);
+		}
+		statements.push("INSERT OR IGNORE INTO telegram_reminder_config (id) VALUES (1)");
 		if (has('public_config')) {
 			statements.push(
 				'DELETE FROM public_config',
@@ -424,8 +445,9 @@ export function copyUploadIntoTarget(
 		if (has('admin_config')) {
 			statements.push(
 				'DELETE FROM admin_config',
-				`INSERT INTO admin_config (id, motto, updated_at)
+				`INSERT INTO admin_config (id, motto, mantra_note_id, updated_at)
 					SELECT 1, ${column('admin_config', 'motto', "''")},
+						${column('admin_config', 'mantra_note_id', 'NULL')},
 						${column('admin_config', 'updated_at', '0')}
 					FROM backup.admin_config WHERE id = 1`
 			);
@@ -434,7 +456,7 @@ export function copyUploadIntoTarget(
 			// reminder must not inherit the previous journal's message.
 			statements.push('DELETE FROM admin_config');
 		}
-		statements.push("INSERT OR IGNORE INTO admin_config (id, motto, updated_at) VALUES (1, '', 0)");
+		statements.push("INSERT OR IGNORE INTO admin_config (id, motto, mantra_note_id, updated_at) VALUES (1, '', NULL, 0)");
 		if (has('trading_orgs')) {
 			statements.push(
 				'INSERT INTO trading_orgs (id, name, enabled, fee_rate, irrf_rate, fixed_fee, exempt_limit, position, created_at) SELECT id, name, enabled, fee_rate, irrf_rate, fixed_fee, exempt_limit, position, created_at FROM backup.trading_orgs',
@@ -601,6 +623,7 @@ export function copyUploadIntoTarget(
 		shoppingExtras: count(target, 'shopping_extras'),
 		books: count(target, 'books'),
 		bookNotes: count(target, 'book_notes'),
+		noteHighlights: count(target, 'note_highlights'),
 		tradingOrgs: count(target, 'trading_orgs'),
 		tradingOrders: count(target, 'trading_orders'),
 		tradingQuoteHistory: count(target, 'trading_quote_history'),

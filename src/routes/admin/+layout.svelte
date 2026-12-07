@@ -63,7 +63,7 @@ import { speakText, type SpeechLang } from '$lib/speech';
 	let tagsLoading = $derived(navigating.to?.url.pathname === '/admin/tags');
 
 let showSettings = $state(false);
-let settingsTab = $state<'general' | 'voice' | 'trading' | 'nostr' | 'database'>('general');
+let settingsTab = $state<'general' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database'>('general');
 type Lang = 'en' | 'es' | 'pt';
 type LangConfig = { entriesLang: Lang; voiceURI: string; sections: string[]; contentWidth: string; theme: Theme; notePreview: boolean };
 const DEFAULT_CONFIG: LangConfig = { entriesLang: 'en', voiceURI: '', sections: DEFAULT_SECTION_ORDER, contentWidth: DEFAULT_CONTENT_WIDTH, theme: DEFAULT_THEME, notePreview: false };
@@ -73,17 +73,16 @@ function saveConfig(p: Partial<LangConfig>) {
 	if (p.theme !== undefined) applyTheme(p.theme);
 	if (typeof localStorage !== 'undefined') localStorage.setItem('fermentario.config', JSON.stringify(config));
 }
-async function saveMotto(value: string): Promise<void> {
-	const res = await fetch('/api/config/admin', {
-		method: 'PATCH',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ motto: value })
-	});
-	const d = (await res.json().catch(() => null)) as { error?: string; adminConfig?: AdminConfig } | null;
-	if (!res.ok) throw new Error(d?.error ?? 'Failed to save the reminder.');
-	if (!d?.adminConfig) throw new Error('Failed to save the reminder.');
-	adminConfig = d.adminConfig;
-}
+	async function saveReminder(value: string, mantraNoteId: string | null): Promise<void> {
+		const res = await fetch('/api/config/admin', {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ motto: value, mantraNoteId })
+		});
+		const d = (await res.json().catch(() => null)) as { error?: string; adminConfig?: AdminConfig } | null;
+		if (!res.ok || !d?.adminConfig) throw new Error(d?.error ?? 'Failed to save the reminder.');
+		adminConfig = d.adminConfig;
+	}
 	const pager = new NotePager();
 	pager.timeline = true;
 	pager.featured = 'exclude';
@@ -317,6 +316,11 @@ async function saveMotto(value: string): Promise<void> {
 	// timer on every refresh.
 	onMount(() => {
 		if (typeof document === 'undefined') return;
+		const onThemeChange = (event: Event) => {
+			const theme = sanitizeTheme((event as CustomEvent<unknown>).detail);
+			config = { ...config, theme };
+		};
+		window.addEventListener('fermentario:theme-change', onThemeChange);
 		const tick = () => {
 			if (document.hidden) return;
 			if (holdingsRefreshing) return;
@@ -331,6 +335,7 @@ async function saveMotto(value: string): Promise<void> {
 		return () => {
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', onVisible);
+			window.removeEventListener('fermentario:theme-change', onThemeChange);
 		};
 	});
 
@@ -815,14 +820,25 @@ async function saveMotto(value: string): Promise<void> {
 			</div>
 		</header>
 
-		{#if adminConfig.motto}
+		{#if adminConfig.motto || adminConfig.mantraNoteId}
 			<CollapsibleSection label="Slogan" storageKey="ferm:slogan-collapsed">
 				{#snippet icon()}<Quote class="h-3.5 w-3.5" aria-hidden="true" />{/snippet}
+				{#snippet actions()}
+					{#if adminConfig.mantraNoteId}
+						<a
+							href={`/admin/notes/${adminConfig.mantraNoteId}`}
+							title="Open the Mantra note"
+							class="inline-flex items-center rounded-full border border-amber-500 bg-amber-500 px-3 py-1 text-xs font-semibold tracking-wide text-amber-950 shadow-md shadow-amber-900/20 transition-colors hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:border-amber-300/70 dark:bg-amber-400 dark:text-amber-950 dark:shadow-amber-950/50 dark:hover:bg-amber-300"
+						>Mantra</a>
+					{/if}
+				{/snippet}
 				<section
 					class="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
 					aria-label="Reminder"
 				>
-					<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</p>
+					{#if adminConfig.motto}
+						<p class="whitespace-pre-line break-words text-center text-lg font-medium leading-snug text-amber-950 dark:text-amber-100 sm:text-xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</p>
+					{/if}
 				</section>
 			</CollapsibleSection>
 		{/if}
@@ -912,7 +928,8 @@ async function saveMotto(value: string): Promise<void> {
 				entriesLang={config.entriesLang}
 				voiceURI={config.voiceURI}
 				motto={adminConfig.motto}
-				onSaveMotto={saveMotto}
+				mantraNoteId={adminConfig.mantraNoteId}
+				onSaveReminder={saveReminder}
 				contentWidth={sanitizeContentWidth(config.contentWidth)}
 				sections={orderedSections}
 				theme={config.theme}

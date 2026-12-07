@@ -1,5 +1,14 @@
 # Lessons Learned
 
+## Full-screen principle creation
+- A dialog can have `role="dialog"` and still be a compact modal. Match the
+  actual writing surface: full viewport, a growing text area, and top-level
+  actions, as in New note.
+- Give settings tabs enough modal width to show their labels and controls without
+  forcing the user to scroll the tab row.
+- A global expand/collapse action should use the existing disclosure buttons,
+  not write storage keys directly; the buttons own both live state and persistence.
+
 ## Keeping the note editor open after save
 - When saving no longer navigates, the route data is stale. Keep a local
   `currentNote`, pass it to `NoteEditorPage`, and update it with the saved note.
@@ -65,11 +74,57 @@
   repeated headings distinct fragments and expand folded notes on arrival.
 - A timeline can contain several notes with the same heading. Add heading IDs
   only on single-note pages to avoid duplicate document IDs.
+- Build the contents index from the same parsed heading tokens and slug
+  algorithm as rendered headings, so duplicate headings cannot point at the
+  wrong target.
+- Native fragment navigation can jump before a smooth-scroll handler runs.
+  Prevent the index link's default action, update history without navigating,
+  expand a folded note, then scroll to the heading. Keep reduced motion instant.
+
+## Note highlights and Telegram reminders
+- Persist a selected note highlight as its quote plus nearby text context, not a
+  Markdown edit or a device-local range. Re-match context when rendering so
+  small note edits do not make every highlight point at the wrong occurrence.
+- A service worker cannot wake on a reliable schedule after the browser closes.
+  Send Telegram reminders from the production server, and persist the local day
+  already checked so restarts do not send duplicates.
+- Never return bot tokens from settings APIs. Test the Telegram send path against
+  a local stand-in for both success and provider errors; do not send test
+  messages to a real chat in automated tests.
+- Name settings tabs for the category, not its first implementation. Keep
+  provider-specific labels inside the category so later notification channels
+  do not require another top-level tab.
+- Use a timezone dropdown populated from the browser's supported IANA zones
+  instead of asking users to type an identifier; retain a saved zone and include
+  `America/Montevideo` even if an older browser does not expose the full list.
+- Theme commands must update both the root class and the saved `fermentario.config`
+  value. Notify the admin layout too, so an already-open Settings panel does not
+  show a stale theme selection.
+- Keep the Mantra note reference in journal-backed admin configuration, not
+  browser storage, so it follows the slogan across devices and backup restores.
+- Link the Mantra button to `/admin/notes/<id>` instead of loading the note in
+  a bespoke overlay. One note page already owns comments, folding, contents and
+  the back link; a second viewer drifts and adds a dialog to close.
+- Keep the slogan text and optional Mantra note in one admin form, with one
+  save action after both fields. Do not split fields from their save control.
+- Do not run a local dev server under a finite shell-tool timeout. Detach it
+  with `nohup`, redirect its streams, and leave it available until the user asks
+  to stop it; verify it is listening after a restart.
 
 ## Markdown spacing
 - Do not apply `white-space: pre-wrap` to rendered Markdown containers.
   Parser-generated newlines between HTML blocks and list items become visible
   empty lines. Preserve paragraph line breaks on paragraphs instead.
+
+## Note actions menu
+- Keep the Note actions heading concise. The menu already acts on the selected
+  note, so repeating its excerpt under the title adds clutter without helping
+  identify the available actions.
+
+## Release gate order
+- Run `check`, then `build`, confirm `build/index.js`, then run the web smoke
+  test against that build. The smoke test also checks the homepage response;
+  do not start another server against the user's active data just to repeat it.
 
 ## Note comments in the timeline
 - Page notes and comments with one chronological cursor. Fetching comments only
@@ -3832,3 +3887,27 @@
   without `untrack` re-runs the effect forever and ends in
   `effect_update_depth_exceeded`. Read `page.data` in the effect, then wrap the
   call in `untrack`. The page still updates because it reads `pager.notes`.
+
+## Session: A bare data attribute reads as an empty string
+- The note Contents index did nothing because the link was
+  `<a data-note-heading ...>` with no value. `event.preventDefault()` ran
+  first, then `link.dataset.noteHeading` returned `''`, and `openHeading('')`
+  returned at its empty-id guard. The native anchor jump was already
+  suppressed, so the click looked dead.
+- Always bind the value: `data-note-heading={heading.id}`. Keep a fallback to
+  `link.hash` so a missing dataset never kills the jump again.
+- Read the id before calling `preventDefault()`, and return early on modified
+  clicks (`metaKey`, `ctrlKey`, `shiftKey`, `altKey`, non-zero `button`). The
+  default then opens the hash URL in a new tab, and `openHash` scrolls it.
+
+## Session: A dependency advisory needs a global override, not a scoped one
+- `overrides: "kdbxweb>@xmldom/xmldom": "^0.8.15"` only fixes the kdbxweb path.
+  `epubjs` keeps its own `@xmldom/xmldom@0.7.13`, so `pnpm why` reports two
+  versions and the advisories stay. Use `"@xmldom/xmldom": "^0.8.15"` to force
+  one version everywhere.
+- `@xmldom/xmldom` 0.8 collections are not iterable. epubjs 0.3.93 uses indexed
+  access and its own `qsa`/`qsl`, so it survives, but a `for...of` over a
+  NodeList breaks under the override.
+- `pnpm install` exits non-zero with `ERR_PNPM_IGNORED_BUILDS` (core-js,
+  es5-ext) on this repo. It reproduces on `HEAD` in a clean temp directory, so
+  it is not caused by the override, and linking still completes.

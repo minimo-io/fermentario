@@ -20,6 +20,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -45,6 +46,26 @@ const work = mkdtempSync(join(tmpdir(), 'ferm-smoke-'));
 const dataDir = join(work, 'data');
 mkdirSync(dataDir, { recursive: true });
 cpSync(FIXTURE, join(dataDir, 'fermentario.db'));
+const telegramCalls = [];
+let telegramMockFailure = false;
+const telegramMock = createHttpServer((request, response) => {
+	let body = '';
+	request.setEncoding('utf8');
+	request.on('data', (chunk) => (body += chunk));
+	request.on('end', () => {
+		telegramCalls.push({ url: request.url, body: JSON.parse(body || '{}') });
+		response.setHeader('content-type', 'application/json');
+		if (telegramMockFailure) {
+			response.writeHead(400);
+			response.end(JSON.stringify({ ok: false, description: 'Bad Request: chat not found' }));
+			return;
+		}
+		response.end(JSON.stringify({ ok: true, result: { message_id: telegramCalls.length } }));
+	});
+});
+await new Promise((resolve) => telegramMock.listen(0, '127.0.0.1', resolve));
+const telegramMockAddress = telegramMock.address();
+const telegramMockBase = `http://127.0.0.1:${telegramMockAddress.port}`;
 
 /** Values created during the run: replaced by placeholders in the output so
  *  the golden stays stable while the assertions still see the real values. */
@@ -115,6 +136,7 @@ const child = spawn(process.execPath, ['--unhandled-rejections=warn', join(ROOT,
 		FERMENTARIO_NOSTR_RELAYS: `ws://127.0.0.1:${port}/relay`,
 		// A build-time flag, not app code: the guard only exists in the child.
 		FERMENTARIO_TEST_OFFLINE: '1',
+		FERMENTARIO_TELEGRAM_API_BASE: telegramMockBase,
 		NODE_OPTIONS: `--import ${join(ROOT, 'scripts/offline-guard.mjs')}`
 	}
 });
@@ -124,6 +146,7 @@ child.stderr.on('data', (d) => (serverLog += d));
 
 const stop = () => {
 	if (!child.killed) child.kill('SIGKILL');
+	telegramMock.close();
 	rmSync(work, { recursive: true, force: true });
 };
 process.on('exit', stop);
@@ -160,8 +183,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 53) {
-		console.error('The legacy import did not register an active v53 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 55) {
+		console.error('The legacy import did not register an active v55 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -393,6 +416,34 @@ const edited = await api(
 );
 must('PATCH /api/notes/[id]', edited, (r) => r.status === 200 && !!r.body.note, '200 with a note');
 volatile.add(edited.body.note.updated_at);
+
+const savedHighlight = await api(
+	'POST /api/notes/[id]/highlights',
+	`/api/notes/${id}/highlights`,
+	json({ quote: 'kayaking', prefix: 'edited, about ', suffix: ' https://example.com/docs' })
+);
+must('POST /api/notes/[id]/highlights', savedHighlight, (r) => r.status === 201 && r.body.highlight?.quote === 'kayaking', '201 with a saved quote anchor');
+volatile.add(savedHighlight.body.highlight.id);
+const listedHighlights = await api('GET /api/notes/[id]/highlights', `/api/notes/${id}/highlights`);
+must('GET /api/notes/[id]/highlights', listedHighlights, (r) => r.status === 200 && r.body.highlights?.length === 1 && r.body.highlights[0].id === savedHighlight.body.highlight.id, '200 with the saved highlight');
+volatile.add(listedHighlights.body.highlights[0].created_at);
+const removedHighlight = await api('DELETE /api/notes/[id]/highlights/[highlightId]', `/api/notes/${id}/highlights/${savedHighlight.body.highlight.id}`, { method: 'DELETE' });
+must('DELETE /api/notes/[id]/highlights/[highlightId]', removedHighlight, (r) => r.status === 200 && r.body.ok, '200 after removing the saved highlight');
+
+const telegramSettings = await api('GET /api/config/telegram', '/api/config/telegram');
+must('GET /api/config/telegram', telegramSettings, (r) => r.status === 200 && r.body.configured === false && r.body.enabled === false, '200 with no saved credential');
+const savedTelegramSettings = await api(
+	'PUT /api/config/telegram',
+	'/api/config/telegram',
+	json({ botToken: '123456:FAKE_TOKEN', chatId: '987654', enabled: false, sendTime: '09:30', timezone: 'UTC' }, 'PUT')
+);
+must('PUT /api/config/telegram', savedTelegramSettings, (r) => r.status === 200 && r.body.configured && !r.body.enabled && !JSON.stringify(r.body).includes('FAKE_TOKEN'), 'save settings without returning the bot token');
+volatile.add(savedTelegramSettings.body.updatedAt);
+const telegramTest = await api('POST /api/config/telegram/test', '/api/config/telegram/test', { method: 'POST' });
+must('POST /api/config/telegram/test', telegramTest, (r) => r.status === 200 && telegramCalls.length === 1 && telegramCalls[0].url === '/bot123456:FAKE_TOKEN/sendMessage' && telegramCalls[0].body.chat_id === '987654', 'send the test message to the configured chat via the stand-in');
+telegramMockFailure = true;
+const telegramFailedTest = await api('POST /api/config/telegram/test failed', '/api/config/telegram/test', { method: 'POST' });
+must('POST /api/config/telegram/test failed', telegramFailedTest, (r) => r.status === 502 && r.body.error === 'Bad Request: chat not found' && !JSON.stringify(r.body).includes('FAKE_TOKEN'), 'report a Telegram failure without exposing the bot token');
 
 const latestNote = await api('GET /api/notes/latest', '/api/notes/latest');
 must(
@@ -709,6 +760,13 @@ must(
 	(r) => r.status === 200 && r.body.note?.featured === true && r.body.note?.video === 'dQw4w9WgXcQ',
 	'200 with a featured note and a video id'
 );
+const restoreHighlight = await api(
+	'POST /api/notes/[id]/highlights before export',
+	`/api/notes/${noteIdForComment}/highlights`,
+	json({ quote: 'kayaking', prefix: 'Went ', suffix: ' on the river' })
+);
+must('POST /api/notes/[id]/highlights before export', restoreHighlight, (r) => r.status === 201, 'save a highlight for the restore round trip');
+volatile.add(restoreHighlight.body.highlight.id);
 
 const noteComment = await api(
 	'POST /api/notes/[id]/comments',
@@ -2272,13 +2330,13 @@ for (const e of quoteLog.body.entries ?? []) {
 const restoreMotto = await api(
 	'PATCH /api/config/admin before export',
 	'/api/config/admin',
-	json({ motto: 'Reminder that must survive a restore' }, 'PATCH')
+	json({ motto: 'Reminder that must survive a restore', mantraNoteId: noteIdForComment }, 'PATCH')
 );
 must(
 	'PATCH /api/config/admin before export',
 	restoreMotto,
-	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore',
-	'200 with the reminder to restore'
+	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore' && r.body.adminConfig?.mantraNoteId === noteIdForComment,
+	'200 with the reminder and Mantra note to restore'
 );
 volatile.add(restoreMotto.body.adminConfig.updatedAt);
 const exported = await fetch(`${base}/api/export`);
@@ -2295,6 +2353,7 @@ try {
 	exportCheck = {
 		quickCheck: d.pragma('quick_check', { simple: true }),
 		notes: count('notes'),
+		noteHighlights: count('note_highlights'),
 		fts: count('notes_fts'),
 		featured: d.prepare('SELECT COUNT(*) AS c FROM notes WHERE featured = 1').get().c,
 		videos: d.prepare("SELECT COUNT(*) AS c FROM notes WHERE video != ''").get().c,
@@ -2322,7 +2381,9 @@ try {
 		tradingOrders: count('trading_orders'),
 		tradingQuoteHistory: count('trading_quote_history'),
 		b3Tickers: count('b3_tickers'),
-		adminMotto: d.prepare('SELECT motto FROM admin_config WHERE id = 1').get()?.motto ?? null
+		adminMotto: d.prepare('SELECT motto FROM admin_config WHERE id = 1').get()?.motto ?? null,
+		telegramConfigured: !!d.prepare("SELECT 1 FROM api_credentials WHERE service = 'telegram'").get(),
+		telegramTime: d.prepare('SELECT send_time FROM telegram_reminder_config WHERE id = 1').get()?.send_time ?? null
 	};
 	d.close();
 } catch (e) {
@@ -2397,9 +2458,22 @@ must(
 		r.body.done?.b3Tickers >= 100 &&
 		r.body.done?.stocks === 2 &&
 		r.body.done?.stockGoal === 1 &&
+		r.body.done?.noteHighlights === 1 &&
 		r.body.done?.books === 1,
 	'200 with a count for every restored section'
 );
+
+const restoredHighlights = await api(
+	'GET /api/notes/[id]/highlights after restore',
+	`/api/notes/${noteIdForComment}/highlights`
+);
+for (const highlight of restoredHighlights.body.highlights ?? []) {
+	volatile.add(highlight.created_at);
+}
+must('GET /api/notes/[id]/highlights after restore', restoredHighlights, (r) => r.status === 200 && r.body.highlights?.some((h) => h.quote === 'kayaking'), 'the saved note highlight');
+
+const restoredTelegram = await api('GET /api/config/telegram after restore', '/api/config/telegram');
+must('GET /api/config/telegram after restore', restoredTelegram, (r) => r.status === 200 && r.body.configured && !r.body.enabled && r.body.sendTime === '09:30', 'saved Telegram configuration without exposing credentials');
 
 const restoredMotto = await api(
 	'GET /api/config/admin after restore',
@@ -2408,8 +2482,8 @@ const restoredMotto = await api(
 must(
 	'GET /api/config/admin after restore',
 	restoredMotto,
-	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore',
-	'200 with the reminder copied from the backup'
+	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore' && r.body.adminConfig?.mantraNoteId === noteIdForComment,
+	'200 with the reminder and Mantra note copied from the backup'
 );
 
 // Read back every section through the API. The counts above prove the rows
