@@ -85,6 +85,10 @@
 	const contentEl = $derived(fold.textEls[note.id] ?? null);
 	const html = $derived(renderNoteContent(note.content, note.linkedNotes, { publicUi, headings: variant === 'page' && !preview, noteId: preview ? undefined : note.id }));
 
+	function highlightsEnabled() {
+		return enableHighlights && variant === 'page' && !preview;
+	}
+
 	function headingActions(node: HTMLElement) {
 		const click = async (event: MouseEvent) => {
 			const button = (event.target as Element).closest<HTMLButtonElement>('.heading-copy');
@@ -177,7 +181,7 @@
 	}
 
 	onMount(() => {
-		if (!enableHighlights || variant !== 'page' || preview) return;
+		if (!highlightsEnabled()) return;
 		let disposed = false;
 		const applySavedHighlights = async () => {
 			const response = await fetch(`/api/notes/${encodeURIComponent(note.id)}/highlights`);
@@ -188,62 +192,74 @@
 			await tick();
 			applyHighlightMarks();
 		};
-		const showSelectionAction = () => {
-			const selection = window.getSelection();
-			const quote = selection?.toString() ?? '';
-			const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-			if (!quote.trim() || !range || !contentEl?.contains(range.commonAncestorContainer)) {
-				highlightAction = null;
-				return;
-			}
-			const rect = range.getBoundingClientRect();
-			const before = document.createRange();
-			before.selectNodeContents(contentEl);
-			before.setEnd(range.startContainer, range.startOffset);
-			const after = document.createRange();
-			after.selectNodeContents(contentEl);
-			after.setStart(range.endContainer, range.endOffset);
-			highlightAction = {
-				quote,
-				prefix: before.toString().slice(-64),
-				suffix: after.toString().slice(0, 64),
-				top: Math.max(8, rect.top - 48),
-				left: Math.max(8, Math.min(window.innerWidth - 152, rect.left + rect.width / 2 - 72))
-			};
+		void applySavedHighlights().catch(() => {});
+		return () => { disposed = true; };
+	});
+
+	function highlightSelection(node: HTMLElement) {
+		const selection = window.getSelection();
+		const quote = selection?.toString() ?? '';
+		const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+		if (!quote.trim() || !range || !node.contains(range.commonAncestorContainer)) {
+			// Clicking a saved mark can clear the browser selection. Keep its
+			// removal action until another valid text selection replaces it.
+			if (!highlightAction?.removeId) highlightAction = null;
+			return;
+		}
+		const rect = range.getBoundingClientRect();
+		const before = document.createRange();
+		before.selectNodeContents(node);
+		before.setEnd(range.startContainer, range.startOffset);
+		const after = document.createRange();
+		after.selectNodeContents(node);
+		after.setStart(range.endContainer, range.endOffset);
+		highlightAction = {
+			quote,
+			prefix: before.toString().slice(-64),
+			suffix: after.toString().slice(0, 64),
+			top: Math.max(8, rect.top - 48),
+			left: Math.max(8, Math.min(window.innerWidth - 152, rect.left + rect.width / 2 - 72))
 		};
+	}
+
+	function highlightEvents(node: HTMLElement) {
+		if (!highlightsEnabled()) return;
+		const showSelectionAction = () => highlightSelection(node);
 		const onClick = (event: MouseEvent) => {
-			const mark = (event.target as Element).closest<HTMLElement>('mark[data-note-highlight]');
-			if (!mark || !contentEl?.contains(mark)) return;
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			const mark = target.closest<HTMLElement>('mark[data-note-highlight]');
+			if (!mark || !node.contains(mark)) return;
 			event.preventDefault();
 			event.stopPropagation();
 			const rect = mark.getBoundingClientRect();
-			const id = mark.dataset.noteHighlight ?? '';
 			highlightAction = {
 				quote: mark.textContent ?? '',
 				prefix: '',
 				suffix: '',
-				removeId: id,
+				removeId: mark.dataset.noteHighlight ?? '',
 				top: Math.max(8, rect.top - 48),
 				left: Math.max(8, Math.min(window.innerWidth - 152, rect.left + rect.width / 2 - 72))
 			};
 		};
-		contentEl?.addEventListener('mouseup', showSelectionAction);
-		contentEl?.addEventListener('touchend', showSelectionAction);
-		contentEl?.addEventListener('keyup', showSelectionAction);
-		contentEl?.addEventListener('click', onClick);
+		node.addEventListener('mouseup', showSelectionAction);
+		node.addEventListener('touchend', showSelectionAction);
+		node.addEventListener('keyup', showSelectionAction);
+		node.addEventListener('click', onClick);
+		document.addEventListener('selectionchange', showSelectionAction);
 		window.addEventListener('resize', showSelectionAction);
-		window.addEventListener('selectionchange', showSelectionAction);
-		void applySavedHighlights().catch(() => {});
-		return () => {
-			disposed = true;
-			contentEl?.removeEventListener('mouseup', showSelectionAction);
-			contentEl?.removeEventListener('touchend', showSelectionAction);
-			contentEl?.removeEventListener('keyup', showSelectionAction);
-			contentEl?.removeEventListener('click', onClick);
-			window.removeEventListener('resize', showSelectionAction);
-			window.removeEventListener('selectionchange', showSelectionAction);
+		applyHighlightMarks(node);
+		return {
+			destroy() {
+				node.removeEventListener('mouseup', showSelectionAction);
+				node.removeEventListener('touchend', showSelectionAction);
+				node.removeEventListener('keyup', showSelectionAction);
+				node.removeEventListener('click', onClick);
+				document.removeEventListener('selectionchange', showSelectionAction);
+				window.removeEventListener('resize', showSelectionAction);
+			}
 		};
-	});
+	}
 
 	function textNodes(root: HTMLElement): { node: Text; start: number; end: number }[] {
 		const result: { node: Text; start: number; end: number }[] = [];
@@ -259,11 +275,11 @@
 		return result;
 	}
 
-	function applyHighlightMarks() {
-		if (!contentEl) return;
+	function applyHighlightMarks(root: HTMLElement | null = contentEl) {
+		if (!root) return;
 		for (const saved of savedHighlights) {
-			if (contentEl.querySelector(`mark[data-note-highlight="${CSS.escape(saved.id)}"]`)) continue;
-			const nodes = textNodes(contentEl);
+			if (root.querySelector(`mark[data-note-highlight="${CSS.escape(saved.id)}"]`)) continue;
+			const nodes = textNodes(root);
 			const text = nodes.map(({ node }) => node.data).join('');
 			let match = -1;
 			let bestScore = -1;
@@ -410,6 +426,7 @@
 				] && !fold.unclamped[note.id]
 					? 'line-clamp-1'
 					: ''}"
+				use:highlightEvents
 			>
 				{@html html}
 			</div>
@@ -418,6 +435,7 @@
 {:else}
 	<div
 		use:headingActions
+		use:highlightEvents
 		bind:this={fold.textEls[note.id]}
 		class="note-markdown whitespace-normal text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''}">{@html html}</div>
 {/if}
@@ -470,6 +488,10 @@
 	}
 	:global(.note-markdown > * + *) {
 		margin-top: 0.65em;
+	}
+	/* A leading heading must not push its text below the one-line fold cap. */
+	:global(.note-markdown > :first-child) {
+		margin-top: 0;
 	}
 	:global(.note-markdown h1),
 	:global(.note-markdown h2),

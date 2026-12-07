@@ -1,5 +1,4 @@
-import { dev } from '$app/environment';
-import { error, json } from '@sveltejs/kit';
+import { json } from '@sveltejs/kit';
 import { execFile } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 import { promisify } from 'node:util';
@@ -46,6 +45,18 @@ function findLanAddress(): string | null {
 	return candidates[0]?.address ?? null;
 }
 
+function findTailscaleInterfaceAddress(): string | null {
+	const interfaces = networkInterfaces();
+	for (const [name, records] of Object.entries(interfaces)) {
+		if (!/^(tailscale|utun)/i.test(name)) continue;
+		const address = records?.find(
+			(record) => record.family === 'IPv4' && !record.internal && isTailscaleIPv4(record.address)
+		)?.address;
+		if (address) return address;
+	}
+	return null;
+}
+
 async function findTailscaleAddress(): Promise<string | null> {
 	try {
 		const { stdout } = await execFileAsync('tailscale', ['status', '--json'], {
@@ -56,21 +67,22 @@ async function findTailscaleAddress(): Promise<string | null> {
 			BackendState?: string;
 			Self?: { TailscaleIPs?: unknown };
 		};
-		if (status.BackendState !== 'Running' || !Array.isArray(status.Self?.TailscaleIPs)) return null;
-		return (
+		if (status.BackendState === 'Running' && Array.isArray(status.Self?.TailscaleIPs)) {
+			const address =
 			status.Self.TailscaleIPs.find(
 				(address): address is string =>
 					typeof address === 'string' &&
 					isTailscaleIPv4(address)
-			) ?? null
-		);
+				) ?? null;
+			if (address) return address;
+		}
 	} catch {
-		return null;
+		// Fall back to interface discovery when the CLI is missing or unavailable.
 	}
+	return findTailscaleInterfaceAddress();
 }
 
 export async function GET() {
-	if (!dev) error(404, 'Not found');
 	return json({
 		lanAddress: findLanAddress(),
 		tailscaleAddress: await findTailscaleAddress()

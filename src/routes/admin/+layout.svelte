@@ -108,8 +108,10 @@ function saveConfig(p: Partial<LangConfig>) {
 
 	/** Detail pages keep their own back control and content, but do not need
 	 *  the admin shell above them. EPUB readers also use the full viewport. */
+	const heatmapPage = $derived(/^\/admin\/heatmap\/?$/.test(page.url.pathname));
 	const barePage = $derived(
 		page.url.pathname.startsWith('/admin/book/') ||
+			heatmapPage ||
 			/^\/admin\/(?:notes|principles)\/[^/]+(?:\/edit)?\/?$/.test(page.url.pathname) ||
 			/^\/admin\/todo\/task\/[^/]+\/?$/.test(page.url.pathname)
 	);
@@ -792,7 +794,7 @@ function saveConfig(p: Partial<LangConfig>) {
 </svelte:head>
 
 <main class="min-h-dvh">
-{#if urgentTasks.items.length > 0}
+{#if urgentTasks.items.length > 0 && !heatmapPage}
 	<section
 		class="mx-auto mb-3 {contentClass} px-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6"
 		aria-label="Urgent tasks"

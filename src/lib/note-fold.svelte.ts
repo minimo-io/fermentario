@@ -57,6 +57,17 @@ export function createNoteFold() {
 		return () => window.removeEventListener('resize', onResize);
 	});
 
+	/** Height of the first rendered line. A note that starts with a heading
+	 *  uses the heading line box, so the one-line cap cannot hide it behind
+	 *  its larger font and top margin. */
+	function firstLineHeight(el: HTMLElement): number {
+		const base = parseFloat(getComputedStyle(el).lineHeight) || 20.6;
+		const first = el.firstElementChild;
+		if (!first) return base;
+		const line = parseFloat(getComputedStyle(first).lineHeight);
+		return Number.isFinite(line) && line > 0 ? line : base;
+	}
+
 	function measureFoldable() {
 		// Measure unfolded notes only: a persisted fold is trusted as-is and
 		// gets re-measured the moment it is expanded.
@@ -67,7 +78,7 @@ export function createNoteFold() {
 			if (id in collapsed) {
 				// A reloaded fold carries only the flag; WebKit under-clamps
 				// with the flag alone and shows the card half contracted.
-				if (maxHeights[id] === undefined) maxHeights[id] = `${Math.ceil(lh)}px`;
+				if (maxHeights[id] === undefined) maxHeights[id] = `${Math.ceil(firstLineHeight(el))}px`;
 				continue;
 			}
 			if (maxHeights[id] !== undefined) continue;
@@ -125,8 +136,7 @@ export function createNoteFold() {
 			maxHeights[id] = `${start}px`;
 			await tick();
 			void wrapper.getBoundingClientRect();
-			const line = parseFloat(getComputedStyle(textEls[id] ?? wrapper).lineHeight) || 20.6;
-			maxHeights[id] = `${Math.ceil(line)}px`;
+			maxHeights[id] = `${Math.ceil(firstLineHeight(textEls[id] ?? wrapper))}px`;
 		}
 	}
 

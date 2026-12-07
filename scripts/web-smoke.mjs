@@ -327,16 +327,29 @@ await page('page:/admin/diagnostics', '/admin/diagnostics');
 
 // --- Read routes -----------------------------------------------------------
 
-const hiddenDevNetwork = await api(
-	'GET /api/dev/network-addresses hidden in production',
+const networkAddresses = await api(
+	'GET /api/dev/network-addresses in production',
 	'/api/dev/network-addresses'
 );
+const isIPv4 = (address) =>
+	typeof address === 'string' &&
+	address.split('.').length === 4 &&
+	address.split('.').every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
 must(
-	'GET /api/dev/network-addresses hidden in production',
-	hiddenDevNetwork,
-	(r) => r.status === 404,
-	'404 so network addresses are not exposed by production builds'
+	'GET /api/dev/network-addresses in production',
+	networkAddresses,
+	(r) =>
+		r.status === 200 &&
+		(r.body.lanAddress === null || isIPv4(r.body.lanAddress)) &&
+		(r.body.tailscaleAddress === null ||
+			(isIPv4(r.body.tailscaleAddress) &&
+				Number(r.body.tailscaleAddress.split('.')[0]) === 100 &&
+				Number(r.body.tailscaleAddress.split('.')[1]) >= 64 &&
+				Number(r.body.tailscaleAddress.split('.')[1]) <= 127)),
+	'200 with nullable LAN and Tailscale IPv4 addresses'
 );
+// The available interface addresses depend on the machine running this test.
+results.at(-1)[1].body = { lanAddress: '<runtime>', tailscaleAddress: '<runtime>' };
 
 const page1 = await api('GET /api/notes?limit=2', '/api/notes?limit=2');
 const c = page1.body.nextCursor;

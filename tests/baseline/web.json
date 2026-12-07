@@ -126,10 +126,11 @@
 		"hasComposer": false,
 		"selectedSections": []
 	},
-	"GET /api/dev/network-addresses hidden in production": {
-		"status": 404,
+	"GET /api/dev/network-addresses in production": {
+		"status": 200,
 		"body": {
-			"message": "Not found"
+			"lanAddress": "<runtime>",
+			"tailscaleAddress": "<runtime>"
 		}
 	},
 	"GET /api/notes?limit=2": {

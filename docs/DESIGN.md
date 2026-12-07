@@ -80,8 +80,10 @@ sizing. Consult this before changing any of them.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
    `/admin/principles`, `/admin/influences`, `/admin/stocks`,
-   `/admin/businesses/*`). Heatmaps, Tags, a single note, task or principle,
-   Ask, Diagnostics and Settings pages open without the market rail.
+    `/admin/businesses/*`). Heatmaps, Tags, a single note, task or principle,
+    Ask, Diagnostics and Settings pages open without the market rail. Heatmaps
+    also omit the urgent-task strip, global header, slogan and section
+    navigation; their Back link and title start the page.
  - **Help dialog** (`HelpModal.svelte`, opened from public or admin headers): the slogan
   `Your sovereign life's dashboard` (`src/lib/brand.ts`) and two pill tabs.
   **Shortcuts** holds the 16:9 walkthrough placeholder and the shortcut list
@@ -121,8 +123,11 @@ sizing. Consult this before changing any of them.
    toggles with the shared 180 ms fold motion, and scrolls smoothly without an
    initial browser jump; reduced-motion preferences use an immediate scroll.
    Admin note pages let the reader select text and save a private highlight.
-   Store its quote and nearby context in the journal so it can be restored
-   across devices; render it with a soft gold fill and gold bottom border.
+   Attach selection handlers to the rendered Markdown node and listen for
+   `selectionchange` on `document`, so folded and replaced note nodes keep
+   working. Store its quote and nearby context in the journal so it can be
+   restored across devices; render it with a soft gold fill and gold bottom
+   border.
 - **Notifications**: Settings → Notifications contains one section per
   notification channel, such as Telegram. The Telegram section stores the bot
   token as a server credential and the chat ID, daily send time and IANA
@@ -745,7 +750,9 @@ off venue shows a Watch badge and one `Enable` button. The
   and the public note page. Fixed order: cover, icon, title, linked pills,
   markdown body, tags, video. The body folds the same way on all four: chevron,
   one clamped line when collapsed, the same 180 ms animation and the same
-  stored fold ids. `variant` changes the title size (15 px row, 18 px page):
+  stored fold ids. The one-line cap measures the first rendered line, so a note
+  that starts with a heading keeps it visible; the first block has no top
+  margin. `variant` changes the title size (15 px row, 18 px page):
   list covers are cropped previews that open an image modal, and single-note
   covers show their full aspect ratio. Never hand-write this markup again
   in a note row or a note page.
@@ -1120,9 +1127,9 @@ decide, and late content (status chips, test results) gets clipped.
   query leaves command mode. The first code, `note`, opens `NewNoteModal` from
   any route and posts to `/api/notes`. `/admin/notes` listens for
   `notes:created` and inserts the saved row without a reload; other routes keep
-  the note for the next timeline load. In dev mode, `:qrcode` (alias `:qr`)
-  opens the phone QR modal; it prints localhost and LAN URLs and prefers an
-  active Tailscale URL for the QR code.
+  the note for the next timeline load. `:qrcode` (alias `:qr`) opens the phone
+  QR modal; it lists Tailscale, LAN and localhost addresses when available, and
+  prefers Tailscale, then LAN, then localhost for the QR code.
 - **Mini apps**: a floating action button at the bottom right opens the mini
   apps modal. It mounts in the root layout, so every page shows it; the EPUB
   reader (`/admin/book/*`) is the only exception. Tools live at `/tools/<id>`,

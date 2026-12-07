@@ -6,7 +6,6 @@
 
 import type { Component } from 'svelte';
 import { goto } from '$app/navigation';
-import { dev } from '$app/environment';
 import House from '@lucide/svelte/icons/house';
 import NotebookPen from '@lucide/svelte/icons/notebook-pen';
 import NotebookText from '@lucide/svelte/icons/notebook-text';
@@ -95,19 +94,15 @@ export const COMMANDS: CommandDef[] = [
 		icon: LockKeyhole,
 		run: () => vault.lock()
 	},
-	...(dev
-		? [
-				{
-					code: 'qrcode',
-					aliases: ['qr'],
-					label: 'Show dev QR code',
-					description: 'Show a QR code and addresses for opening this dev server on another device.',
-					keywords: ['network', 'phone', 'mobile', 'lan', 'tailscale'],
-					icon: QrCode,
-					run: () => devNetwork.openModal()
-				}
-			]
-		: []),
+	{
+		code: 'qrcode',
+		aliases: ['qr'],
+		label: 'Show network QR code',
+		description: 'Show a QR code and addresses for opening this app on another device.',
+		keywords: ['network', 'phone', 'mobile', 'lan', 'tailscale'],
+		icon: QrCode,
+		run: () => devNetwork.openModal()
+	},
 	{
 		code: 'help',
 		label: 'Help',

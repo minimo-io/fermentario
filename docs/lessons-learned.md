@@ -85,6 +85,9 @@
 - Persist a selected note highlight as its quote plus nearby text context, not a
   Markdown edit or a device-local range. Re-match context when rendering so
   small note edits do not make every highlight point at the wrong occurrence.
+- Bind selection handlers to the rendered note node. A folded-state update can
+  replace that node after mount, so mount-only listeners become detached.
+  `selectionchange` fires on `document`, not `window`.
 - A service worker cannot wake on a reliable schedule after the browser closes.
   Send Telegram reminders from the production server, and persist the local day
   already checked so restarts do not send duplicates.
@@ -161,6 +164,17 @@
   layout owns the single Help modal, so the admin header should open that
   modal instead of mounting another copy.
 
+## Heatmaps page shell
+- When a page owns its Back link and title, classify its exact route as a bare
+  page in the admin layout so the global header and section navigation do not
+  appear above it.
+
+## Folded note one-line cap
+- Size the collapsed note cap from the first rendered block's line height, not
+  the body's base line height. A leading heading has a larger font and top
+  margin, so a base-line cap hides it completely. Remove the first block's top
+  margin in the note body.
+
 ## Slogan linked entries
 - Keep the slogan prose together, then render all `[[id]]` references together
   on one separate line. Do not insert a line break for each reference.
@@ -231,8 +245,10 @@
 - Build phone URLs from the current dev origin’s protocol and port, but get
   interface addresses on the server; the browser cannot reliably discover the
   computer’s LAN or Tailscale address.
-- Keep interface discovery behind a dev-only endpoint and expose only private
-  LAN IPv4 and a Tailscale address confirmed by `tailscale status`.
+- Keep interface discovery on the server and expose only private LAN IPv4 and
+  Tailscale IPv4 addresses. Keep the phone QR command available in local
+  production builds as well as dev builds; when the Tailscale CLI is missing,
+  detect its CGNAT address only on a Tailscale or utun interface.
 
 ## Session: Open commands with a colon shortcut
 - Let the shared search store carry the requested initial mode. This keeps

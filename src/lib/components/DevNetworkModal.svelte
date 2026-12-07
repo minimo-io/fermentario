@@ -34,13 +34,13 @@
 				const data = (await response.json()) as Addresses;
 				if (!active) return;
 
-				const localUrl = urlFor('127.0.0.1');
+				const localUrl = urlFor('localhost');
 				const lanUrl = data.lanAddress ? urlFor(data.lanAddress) : null;
 				const tailscaleUrl = data.tailscaleAddress ? urlFor(data.tailscaleAddress) : null;
 				addresses = [
-					{ label: 'This computer (127.0.0.1)', url: localUrl },
+					...(tailscaleUrl ? [{ label: 'Tailscale', url: tailscaleUrl }] : []),
 					...(lanUrl ? [{ label: 'Local network', url: lanUrl }] : []),
-					...(tailscaleUrl ? [{ label: 'Tailscale', url: tailscaleUrl }] : [])
+					{ label: 'This computer (localhost)', url: localUrl }
 				];
 				qrUrl = tailscaleUrl ?? lanUrl ?? localUrl;
 
@@ -79,7 +79,7 @@
 	>
 		<div class="flex items-center justify-between gap-3">
 			<h2 id="dev-network-title" class="text-sm font-semibold text-stone-900 dark:text-stone-100">
-				Open this dev app on your phone
+				Open this app on your phone
 			</h2>
 			<button
 				type="button"
