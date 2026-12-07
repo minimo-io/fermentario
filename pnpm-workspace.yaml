@@ -3,4 +3,4 @@ allowBuilds:
   onnxruntime-node: true
   protobufjs: true
 overrides:
-  "kdbxweb>@xmldom/xmldom": "^0.8.15"
+  "@xmldom/xmldom": "^0.8.15"
