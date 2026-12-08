@@ -14,6 +14,7 @@
 	import { shortcutKeys } from '$lib/shortcuts';
 	import { isAppleDevice } from '$lib/platform';
 	import Kbd from '$lib/components/Kbd.svelte';
+	const publicMiniApps = MINI_APPS.filter((app) => !app.adminOnly);
 
 	// Public homepage: published notes only, server-rendered so crawlers see
 	// HTML. Both year and month levels toggle with the shared
@@ -204,7 +205,7 @@
 		<section class="mt-6">
 		<CollapsibleSection label="Tools" storageKey="ferm:pub-tools">
 			<ul class="space-y-2">
-				{#each MINI_APPS as app (app.id)}
+				{#each publicMiniApps as app (app.id)}
 					<li>
 						{#if app.kind === 'modal'}
 							<button

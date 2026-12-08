@@ -9,10 +9,12 @@
 	import DatabasePanel from '$lib/components/DatabasePanel.svelte';
 	import VoicePanel from '$lib/components/VoicePanel.svelte';
 	import TelegramPanel from '$lib/components/TelegramPanel.svelte';
+	import SecurityPanel from '$lib/components/SecurityPanel.svelte';
+	import AgentsPanel from '$lib/components/AgentsPanel.svelte';
 	import type { SpeechLang } from '$lib/speech';
 
 	type Lang = 'en' | 'es' | 'pt';
-	type Tab = 'general' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database';
+	type Tab = 'general' | 'security' | 'agents' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database';
 
 	type Props = {
 		entriesLang: Lang;
@@ -44,6 +46,8 @@
 
 	const TABS: { id: Tab; label: string }[] = [
 		{ id: 'general', label: 'General' },
+		{ id: 'security', label: 'Security' },
+		{ id: 'agents', label: 'Agents' },
 		{ id: 'voice', label: 'Voice' },
 		{ id: 'trading', label: 'Trading' },
 		{ id: 'nostr', label: 'Nostr' },
@@ -51,28 +55,10 @@
 		{ id: 'database', label: 'Database' }
 	];
 
-	// The tabs differ in height. Auto height cannot transition, so the
-	// measured pixel height drives a CSS height transition on every switch.
-	// A ResizeObserver keeps the box honest when a panel grows AFTER mount
-	// (async status chips, result lines) — measuring only on tab change
-	// clipped that late content inside the fixed height.
-	let bodyEl = $state<HTMLDivElement | null>(null);
-	let bodyH = $state<number | null>(null);
-	$effect(() => {
-		void tab;
-		if (bodyEl) bodyH = bodyEl.scrollHeight;
-	});
-	$effect(() => {
-		if (!bodyEl || typeof ResizeObserver === 'undefined') return;
-		const target = bodyEl.firstElementChild ?? bodyEl;
-		const ro = new ResizeObserver(() => (bodyH = bodyEl!.scrollHeight));
-		ro.observe(target);
-		return () => ro.disconnect();
-	});
 </script>
 
 <div
-	class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4"
+	class="fixed inset-0 z-50 grid grid-cols-1 place-items-center overflow-x-hidden overflow-y-auto bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4"
 	role="dialog"
 	aria-modal="true"
 	tabindex="-1"
@@ -80,13 +66,13 @@
 	onkeydown={(e) => { if (e.key === 'Escape') onClose(); }}
 	transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 >
-	<div class="w-full max-w-2xl rounded-2xl bg-white dark:bg-stone-900 p-5 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-		<div class="mb-4 flex items-center justify-between">
+	<div class="flex max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-2xl flex-col overflow-hidden rounded-2xl bg-white dark:bg-stone-900 p-4 shadow-xl sm:p-5" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
+		<div class="mb-4 flex shrink-0 items-center justify-between">
 			<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Settings</h2>
 			<button class="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300" aria-label="Close" onclick={onClose}>&times;</button>
 		</div>
 
-		<div class="no-scrollbar -mx-1 mb-4 flex min-w-0 flex-1 snap-x gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Settings">
+		<div class="no-scrollbar -mx-1 mb-4 flex min-w-0 shrink-0 snap-x gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Settings">
 			{#each TABS as t (t.id)}
 				<button
 					role="tab"
@@ -98,12 +84,15 @@
 		</div>
 
 		<div
-			class="overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none"
-			style={bodyH !== null ? `height: ${bodyH}px` : ''}
+			class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
 		>
-			<div bind:this={bodyEl}>
+			<div class="min-w-0">
 				{#if tab === 'general'}
 					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {mantraNoteId} {notePreview} {onNotePreview} {onSaveReminder} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
+				{:else if tab === 'security'}
+					<SecurityPanel />
+				{:else if tab === 'agents'}
+					<AgentsPanel />
 				{:else if tab === 'voice'}
 					<VoicePanel lang={entriesLang as SpeechLang} {voiceURI} {onVoice} />
 				{:else if tab === 'trading'}

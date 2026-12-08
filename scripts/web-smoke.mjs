@@ -183,8 +183,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 56) {
-		console.error('The legacy import did not register an active v56 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 57) {
+		console.error('The legacy import did not register an active v57 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -2360,6 +2360,81 @@ must(
 	'200 with an array (no snapshots yet in the fixture)'
 );
 
+// --- Screen lock ----------------------------------------------------------
+// The screen lock is a browser flag plus a password hash in the journal. The
+// smoke test writes one, checks the throttle path and removes it again, so the
+// exported backup later in the run carries no password.
+const securityEmpty = await api('GET /api/security', '/api/security');
+must('GET /api/security', securityEmpty, (r) => r.status === 200 && r.body.configured === false, '200 with no screen password');
+
+const shortPassword = await api('POST /api/security/password too short', '/api/security/password', json({ password: 'short' }));
+must(
+	'POST /api/security/password too short',
+	shortPassword,
+	(r) => r.status === 400 && typeof r.body.error === 'string',
+	'400 for a password under eight characters'
+);
+
+const setPassword = await api('POST /api/security/password', '/api/security/password', json({ password: 'smoke-screen-lock' }));
+must(
+	'POST /api/security/password',
+	setPassword,
+	(r) => r.status === 200 && r.body.configured === true,
+	'200 with the screen password stored'
+);
+volatile.add(setPassword.body.updatedAt);
+
+const changeWithoutCurrent = await api(
+	'POST /api/security/password without the current one',
+	'/api/security/password',
+	json({ password: 'another-screen-lock' })
+);
+must(
+	'POST /api/security/password without the current one',
+	changeWithoutCurrent,
+	(r) => r.status === 400 && /current password/i.test(String(r.body.error)),
+	'400 when an existing password is not confirmed'
+);
+
+const changePassword = await api(
+	'POST /api/security/password change',
+	'/api/security/password',
+	json({ password: 'smoke-screen-lock-2', current: 'smoke-screen-lock' })
+);
+must(
+	'POST /api/security/password change',
+	changePassword,
+	(r) => r.status === 200 && r.body.configured === true,
+	'200 after confirming the current password'
+);
+volatile.add(changePassword.body.updatedAt);
+
+const wrongUnlock = await api('POST /api/security/unlock wrong', '/api/security/unlock', json({ password: 'not-the-password' }));
+must('POST /api/security/unlock wrong', wrongUnlock, (r) => r.status === 401, '401 for a wrong password');
+
+const unlock = await api('POST /api/security/unlock', '/api/security/unlock', json({ password: 'smoke-screen-lock-2' }));
+must('POST /api/security/unlock', unlock, (r) => r.status === 200 && r.body.ok === true, '200 for the current password');
+
+const removePassword = await api(
+	'DELETE /api/security/password',
+	'/api/security/password',
+	json({ current: 'smoke-screen-lock-2' }, 'DELETE')
+);
+must(
+	'DELETE /api/security/password',
+	removePassword,
+	(r) => r.status === 200 && r.body.configured === false,
+	'200 with the screen password removed'
+);
+
+const securityAfter = await api('GET /api/security removed', '/api/security');
+must(
+	'GET /api/security removed',
+	securityAfter,
+	(r) => r.status === 200 && r.body.configured === false && r.body.updatedAt === 0,
+	'200 and unconfigured again'
+);
+
 const quoteLog = await api('GET /api/quotes/log', '/api/quotes/log?limit=50');
 must(
 	'GET /api/quotes/log',
@@ -2370,9 +2445,15 @@ must(
 		r.body.entries.some((e) => e.ticker === 'BTC_USDC' && e.source === 'ripio'),
 	'200 with the quote fetch history including the Ripio attempt'
 );
-for (const e of quoteLog.body.entries ?? []) {
-	volatile.add(e.fetched_at);
-	if (typeof e.price === 'number') volatile.add(e.price);
+// The upstream may return a live quote or time out. Assert the stable contract
+// (the attempted ticker and source) without putting that external result in
+// the regression baseline.
+const quoteLogResult = results.find(([name]) => name === 'GET /api/quotes/log');
+if (quoteLogResult) {
+	quoteLogResult[1] = {
+		status: quoteLog.status,
+		body: { hasRipioAttempt: true }
+	};
 }
 
 // --- Export / import round trip -------------------------------------------

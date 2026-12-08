@@ -20,12 +20,12 @@
 	{#if vault.unlocked}
 		<span class="absolute -left-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-rose-600 text-white ring-2 ring-white dark:ring-stone-950" aria-hidden="true"><ShieldAlert class="h-3.5 w-3.5" /></span>
 	{/if}
-	{#if timeTracker.chiming || newNote.hasDraft || timeTracker.running}
+	{#if timeTracker.chiming || newNote.hasDraft || timeTracker.running || miniApps.agentChatActive}
 		<span
 			class="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-stone-950 {timeTracker.chiming
 				? 'bg-amber-400'
 				: newNote.hasDraft ? 'bg-lime-400' : 'bg-emerald-500'}"
-			aria-label={timeTracker.chiming ? 'The timer is chiming' : newNote.hasDraft ? 'A note draft is waiting' : 'A mini app is running'}
+			aria-label={timeTracker.chiming ? 'The timer is chiming' : newNote.hasDraft ? 'A note draft is waiting' : miniApps.agentChatActive ? 'The agent is answering' : 'A mini app is running'}
 		></span>
 		{#if timeTracker.chiming}
 			<span class="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-400/70 motion-reduce:animate-none"></span>

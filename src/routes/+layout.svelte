@@ -7,6 +7,8 @@
 	import GlobalSearch from '$lib/components/GlobalSearch.svelte';
 	import MiniAppsFab from '$lib/components/MiniAppsFab.svelte';
 	import MiniAppsModal from '$lib/components/MiniAppsModal.svelte';
+	import AgentChatModal from '$lib/components/AgentChatModal.svelte';
+	import { miniApps } from '$lib/mini-apps.svelte';
 	import NewNoteModal from '$lib/components/NewNoteModal.svelte';
 	import HelpModal from '$lib/components/HelpModal.svelte';
 	import { help } from '$lib/help.svelte';
@@ -17,6 +19,8 @@
 	import DevNetworkModal from '$lib/components/DevNetworkModal.svelte';
 	import VaultModal from '$lib/components/VaultModal.svelte';
 	import { vault } from '$lib/vault.svelte';
+	import LockScreen from '$lib/components/LockScreen.svelte';
+	import { screenLock } from '$lib/screen-lock.svelte';
 	import { applyStoredTheme, watchSystemTheme } from '$lib/theme';
 	import { connectivity } from '$lib/connectivity.svelte';
 	let { children } = $props();
@@ -95,6 +99,8 @@
 
 	/** Global shortcuts stay out of text fields and open dialogs. */
 	function onGlobalKeydown(e: KeyboardEvent) {
+		// The lock screen swallows keys itself; nothing here may run behind it.
+		if (screenLock.locked) return;
 		onEscapeKey(e);
 		if (hideMiniApps || e.isComposing) return;
 		if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') {
@@ -112,6 +118,7 @@
 	// preference while the user keeps the `system` choice.
 	onMount(() => {
 		connectivity.init();
+		screenLock.init();
 		applyStoredTheme();
 		newNote.loadDraft();
 		try {
@@ -148,26 +155,34 @@
 
 <svelte:window onkeydown={onGlobalKeydown} />
 
-{@render children()}
-{#if connectivity.initialized && !connectivity.online}
-	<div class="fixed inset-x-0 top-0 z-[90] border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
-		Offline · saved app available; changes that need the server are paused.
-	</div>
-{/if}
-<NewNoteModal />
-{#if vault.open}
-	<VaultModal />
-{/if}
-{#if devNetwork.open}
-	<DevNetworkModal onClose={() => devNetwork.closeModal()} />
-{/if}
-{#if help.open}
-	<HelpModal onClose={() => help.closeModal()} />
-{/if}
-{#if !hideMiniApps}
-	<MiniAppsFab />
-	<MiniAppsModal />
-{/if}
-<GlobalSearch />
-<NavigationLoader />
+<div inert={screenLock.locked}>
+	{@render children()}
+	{#if connectivity.initialized && !connectivity.online}
+		<div class="fixed inset-x-0 top-0 z-[90] border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
+			Offline · saved app available; changes that need the server are paused.
+		</div>
+	{/if}
+	<NewNoteModal />
+	{#if miniApps.agentChatMounted}
+		<AgentChatModal open={miniApps.openAgentChat} onClose={() => (miniApps.openAgentChat = false)} />
+	{/if}
+	{#if vault.open}
+		<VaultModal />
+	{/if}
+	{#if devNetwork.open}
+		<DevNetworkModal onClose={() => devNetwork.closeModal()} />
+	{/if}
+	{#if help.open}
+		<HelpModal onClose={() => help.closeModal()} />
+	{/if}
+	{#if !hideMiniApps}
+		<MiniAppsFab />
+		<MiniAppsModal />
+	{/if}
+	<GlobalSearch />
+	<NavigationLoader />
+</div>
 <Toasts />
+{#if screenLock.locked}
+	<LockScreen />
+{/if}

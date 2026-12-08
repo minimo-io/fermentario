@@ -18,7 +18,8 @@
 	}
 
 	function isRunning(id: string): boolean {
-		return id === 'time-tracker' && !!timeTracker.running;
+		return (id === 'time-tracker' && !!timeTracker.running) ||
+			(id === 'agent-chat' && miniApps.agentChatActive);
 	}
 
 	let apple = $state(false);
@@ -27,8 +28,8 @@
 	});
 
 	const latest = $derived(miniApps.latestUsedId());
-	const apps = $derived(miniApps.orderedApps());
 	const inAdmin = $derived(page.url.pathname.startsWith('/admin'));
+	const apps = $derived(miniApps.orderedApps(inAdmin));
 </script>
 
 <svelte:window

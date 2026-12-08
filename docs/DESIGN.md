@@ -77,6 +77,10 @@ sizing. Consult this before changing any of them.
   note page, and expand opens the slogan in a large centered modal. Both controls
   hide with the card when the section is collapsed. The card never appears on
   public pages or in the bare EPUB reader.
+- **Settings modal**: keep the panel within the dynamic viewport height.
+  On mobile, the title and horizontally scrollable tab row stay fixed while
+  the selected settings panel scrolls vertically inside the dialog. Keep the
+  dialog and panel content `min-w-0` so long text cannot widen the viewport.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
    `/admin/principles`, `/admin/influences`, `/admin/stocks`,
@@ -1142,8 +1146,29 @@ decide, and late content (status chips, test results) gets clipped.
   two pills move to a second line together instead of squeezing the title.
   An app with a `shortcut` shows its
   `Kbd` chip in the modal and in the search palette; `Mod` renders as ⌘ or Ctrl.
-  **New note** is the shared full-screen note editor. **Library**
-  (`/tools/library`) lists EPUBs and opens the existing full-screen reader.
+   **New note** is the shared full-screen note editor. **Library**
+   (`/tools/library`) lists EPUBs and opens the existing full-screen reader.
+    **Ask Fermentario** opens a full-height conversation modal. It shows
+    connection state, an empty state with example questions, a scrollable turn
+    history, live progress, answer updates and inline errors. The composer
+    stays at the bottom; Enter sends and Shift+Enter inserts a line break. The
+    transcript is saved in browser storage under the active journal id, not in
+    journal data. Closing the modal only minimizes it: a running answer keeps
+    streaming, the mini-app button shows the running dot, and reopening returns
+    to the same conversation. While the agent answers, the send button becomes
+    a stop button that cancels the request without discarding the transcript. A
+    **New conversation** button in the header asks for confirmation, aborts a
+    running answer, discards the saved transcript and deletes the old CLI
+    session on the server. The chat selects only the relevant notes, principles or tasks,
+    then compacts the API snapshot to a fixed limit. Each provider resumes its
+    native saved CLI session, which manages long-context compaction. Show safe
+    progress only; never reveal private chain-of-thought. Settings → Agents
+    detects local CLIs on the server, selects one active agent, and reports the
+    Fermentario API skill version. Install and update are explicit actions;
+    checksums protect locally edited skill files from automatic replacement.
+    Agent execution runs outside the project directory; Codex uses its
+    read-only sandbox. The `/api/agents` request and SSE contract is in
+    `docs/AGENT_CHAT.md`.
   **Password vault** opens read-only KDBX files stored on the server under the
   currently loaded journal directory. The PWA caches the app shell and a
   journal-scoped copy of selected encrypted KDBX files in IndexedDB for
@@ -1157,6 +1182,16 @@ decide, and late content (status chips, test results) gets clipped.
   indicators. `:vault` opens it and `:lock` locks it. It locks after
   five minutes of inactivity or one minute hidden. Copy feedback briefly turns
   green and says `Copied!`.
+  **Screen lock** is separate from the vault: the `:slock` command (alias
+  `:screen`) hides every route behind a full-screen password prompt until the
+  password is entered. Configure it once in Settings → Security. Only a scrypt
+  hash and its salt live in the journal (`screen_lock`); the browser stores one
+  flag (`ferm:screen-lock`), so a reload stays locked and other browsers are
+  unaffected. The command refuses to lock when no password is set, and a lock
+  whose password was removed releases itself instead of trapping the page.
+  While locked, the app content is `inert` and the overlay swallows every key,
+  so search, note shortcuts and the admin digits do not run behind it. There
+  is no recovery: clearing the site's data drops the lock in that browser.
   The old scratchpad mini app has been removed. **Time tracker**
   (`/tools/time-tracker`) starts one timer
   with an optional comment and stops it later. The start card is a single row:
@@ -1194,7 +1229,9 @@ decide, and late content (status chips, test results) gets clipped.
   Use them for final action results only, never for progress or background
   work. Auto-clear: 4 s error, 8 s success. A caller can pass `duration` and an
   `action` (`{ label, run }`); that renders a small card with a primary action
-  and a dismiss button (`dismissLabel`, default `Dismiss`). The timer pauses
+  and a dismiss button (`dismissLabel`, default `Dismiss`). The card follows
+  the tone: soft emerald for success, soft rose for error, with matching
+  buttons. The timer pauses
   while the card has pointer or keyboard focus, so the action stays reachable.
   The action dismisses the toast before it runs. Plain toasts stay a single
   pill. Publishing a note confirms with a success toast (`Note saved.`); a

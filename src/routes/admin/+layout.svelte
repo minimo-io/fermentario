@@ -71,7 +71,7 @@ import { urgentTasks } from '$lib/urgent-tasks.svelte';
 
 let showSettings = $state(false);
 let showSloganModal = $state(false);
-let settingsTab = $state<'general' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database'>('general');
+let settingsTab = $state<'general' | 'security' | 'agents' | 'voice' | 'trading' | 'nostr' | 'notifications' | 'database'>('general');
 type Lang = 'en' | 'es' | 'pt';
 type LangConfig = { entriesLang: Lang; voiceURI: string; sections: string[]; contentWidth: string; theme: Theme; notePreview: boolean };
 const DEFAULT_CONFIG: LangConfig = { entriesLang: 'en', voiceURI: '', sections: DEFAULT_SECTION_ORDER, contentWidth: DEFAULT_CONTENT_WIDTH, theme: DEFAULT_THEME, notePreview: false };

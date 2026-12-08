@@ -1,5 +1,14 @@
 # Tools
 
+## `scripts/fermentario-agent-mcp.mjs` — read-only live API tools for Agent Chat
+
+OpenCode and Codex start this local MCP server for each Agent Chat answer. It
+exposes `catalog` and `api_get`; every data call reaches the active journal's
+allowlisted HTTP `GET` routes through a short-lived, journal-bound capability.
+It does not read SQLite files or expose write, credential, security, binary,
+or external quote-refresh routes. The capability expires when the CLI answer
+ends, is cancelled, exceeds two minutes, or makes 100 requests.
+
 ## `node scripts/test-vault.mjs` — vault browser smoke test
 
 Runs against the local dev server at `http://127.0.0.1:4173/`. Set
@@ -19,7 +28,7 @@ Optionally set `VAULT_TEST_FIXTURE` to a synthetic KDBX with master password
 Boots the production entry (`node scripts/start.mjs`, which runs `build/index.js`
 and attaches the Nostr relay) on a temporary port against a copy of the frozen
 fixture, exercises every page and every API route, and compares the result with
-`tests/baseline/web.json`. 203 checks. The export/import round trip creates one
+`tests/baseline/web.json`. 249 checks. The export/import round trip creates one
 row in every section, restores the exported file, and reads every section back
 through the API. The Nostr block uses a throwaway key, publishes through the
 API, reads the result over a WebSocket from `/relay`, refuses a foreign author,

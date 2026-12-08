@@ -1,5 +1,52 @@
 # Lessons Learned
 
+## Agent chat stays on the API and read-only
+- The chat must fetch journal context through the existing HTTP routes. Do not
+  give a code agent a database path or run it from the project directory.
+- Detect agent CLIs on the server process, not in the browser. Show the active
+  choice in admin settings and fail clearly if the executable is no longer available.
+- Install a shipped skill only when its target file does not exist. Never
+  silently overwrite user-managed agent instructions.
+- When `execFile` wraps a CLI failure, its rejected error also carries
+  `stderr` and timeout fields; type those explicitly instead of assuming
+  `ErrnoException` includes them.
+- Journal-aware mini apps must not appear in the public home page or public
+  mini-app picker. Keep them marked admin-only in the shared app registry so
+  global search and every picker use the same rule.
+- Settings tabs can contain more content than a phone viewport. Constrain the
+  dialog to `100dvh`, keep its heading and tabs fixed, and scroll the active
+  panel inside it; `min-w-0` on the grid item prevents long values from
+  widening the dialog.
+- Agent context must be selected for the question and compacted before it
+  reaches the CLI. A fixed-size error turns an ordinary large journal into a
+  broken chat. Keep the visible transcript in browser storage and resume the
+  provider's native session for long-context compaction; show progress and
+  user-facing answer text, never private reasoning.
+- Omission counts should represent records absent before compaction. The
+  compactor counts rows it removes, so callers must not count the same rows
+  first or the prompt reports a doubled omission total.
+- If an agent must query an API, do not preload a partial context and tell it
+  not to use tools. Give it a narrow live API tool, enforce read-only access at
+  the server boundary, and inject the shipped skill into each request so the
+  model actually receives the guidance the UI says it uses.
+- A per-answer MCP allowlist is not enough if a CLI also loads global servers or
+  built-in tools. Inspect each CLI's effective config, disable unrelated
+  servers and capabilities for that invocation, and fail closed if isolation
+  cannot be confirmed.
+- Keep settings content in the modal's native scroll area. A measured fixed
+  height around panels can clip content when the panel changes after an async
+  load; let the selected panel keep its natural height instead.
+- Skill updates need both an explicit version and an installed-file checksum.
+  Offer updates only for copies whose current bytes still match the last
+  Fermentario-managed install; preserve untracked or locally edited files.
+- Codex JSONL can stream `item.delta` events and then repeat the full assistant
+  message in `item.completed`. Track item IDs and types from `item.started`,
+  emit only user-facing deltas, and suppress the duplicate completion text.
+- A smoke test for a live quote endpoint should assert stable evidence such as
+  the ticker/source attempt, not volatile success, price or timeout fields.
+  This keeps the upstream behavior visible without recording external drift in
+  the golden file.
+
 ## Full-screen principle creation
 - A dialog can have `role="dialog"` and still be a compact modal. Match the
   actual writing surface: full viewport, a growing text area, and top-level
@@ -174,6 +221,17 @@
   the body's base line height. A leading heading has a larger font and top
   margin, so a base-line cap hides it completely. Remove the first block's top
   margin in the note body.
+
+## Screen lock and global key listeners
+- Svelte delegates a component's `onkeydown` to the document, so
+  `stopPropagation` inside a Svelte handler cannot stop a `window` listener
+  that another component owns. A full-screen lock needs native listeners: a
+  capture listener for keys outside its panel, and a listener on the panel so
+  keys typed into its input never reach the window. Without the second one, `:`
+  opened search behind the lock.
+- Never hide the app behind a password the journal does not have. Check the
+  status before locking, and release a stored lock when the password was
+  removed: otherwise one backup restore or a cleared hash bricks the page.
 
 ## Slogan linked entries
 - Keep the slogan prose together, then render all `[[id]]` references together
@@ -3971,3 +4029,31 @@
 - `pnpm install` exits non-zero with `ERR_PNPM_IGNORED_BUILDS` (core-js,
   es5-ext) on this repo. It reproduces on `HEAD` in a clean temp directory, so
   it is not caused by the override, and linking still completes.
+
+## Session: Resetting the agent chat clears two different stores
+- The transcript lives in the browser (`fermentario.agent-chat.v1:<journalId>`),
+  while the resumable conversation lives in the CLI's own session store on the
+  server. A reset must handle both: capture the session ids before clearing the
+  browser state, or the server session can never be deleted.
+- Abort the running answer and await the send promise before requesting the
+  deletion. The route refuses to delete while an answer is running, and the
+  client abort settles before the server child process closes. Retry once or
+  twice on `429`.
+- `ConfirmDialog` is `z-50` by default and the agent chat modal is `z-[60]`.
+  Pass `topmost` or the confirmation opens behind the chat.
+- Delete OpenCode sessions from the same `cwd` the chat used (`tmpdir()`),
+  because OpenCode scopes sessions by project directory.
+
+## Session: Minimizing the agent chat must not unmount it
+- Closing the chat used to unmount `AgentChatModal`, and its `onMount` cleanup
+  aborted the request. The stream lives in the component closure, so keeping
+  the answer alive means keeping the component mounted. Gate only the markup
+  with `{#if open}`; the script and the fetch keep running.
+- Mounting the modal unconditionally changes the SSR comment markers and breaks
+  the web smoke baseline. Keep a `mounted` flag that turns true on the first
+  open, so the initial HTML is unchanged.
+- The mini-app dot and the `Running` badge read shared state. Mirror `busy` into
+  `miniApps.agentChatActive`, because a minimized component still owns the
+  request.
+- Once closing minimizes, the send button must become a stop control; otherwise
+  the user has no way to cancel the answer.

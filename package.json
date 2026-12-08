@@ -1,7 +1,7 @@
 {
 	"name": "fermentario",
 	"private": true,
-	"version": "0.30.4",
+	"version": "0.31.0",
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
@@ -12,6 +12,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test": "pnpm run test:web",
+		"test:agent-chat": "node --experimental-strip-types --test tests/agent-chat.test.ts tests/agent-api.test.ts tests/agent-api-capability.test.ts",
 		"test:web": "node scripts/web-smoke.mjs",
 		"test:onboarding": "node scripts/onboarding-smoke.mjs",
 		"db:migrate:all": "node --experimental-strip-types scripts/migrate-all.ts",

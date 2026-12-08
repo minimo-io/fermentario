@@ -1165,6 +1165,24 @@ const urgentTodoItems: Migration = {
 	}
 };
 
+/** The screen lock password. Only the salt and the scrypt hash are stored, so
+ *  a backup carries the lock without carrying the password itself. No row
+ *  means the screen lock is not configured. */
+const screenLock: Migration = {
+	version: 57,
+	name: 'screen-lock',
+	up(db) {
+		db.exec(`
+			CREATE TABLE IF NOT EXISTS screen_lock (
+				id            INTEGER PRIMARY KEY CHECK (id = 1),
+				password_hash TEXT NOT NULL,
+				password_salt TEXT NOT NULL,
+				updated_at    INTEGER NOT NULL
+			);
+		`);
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1221,7 +1239,8 @@ export const MIGRATIONS: Migration[] = [
 	noteIcon,
 	noteHighlightsAndTelegram,
 	adminMantraNote,
-	urgentTodoItems
+	urgentTodoItems,
+	screenLock
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

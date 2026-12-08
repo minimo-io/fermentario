@@ -19,7 +19,10 @@ import { devNetwork } from '$lib/dev-network.svelte';
 import QrCode from '@lucide/svelte/icons/qr-code';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
+import Lock from '@lucide/svelte/icons/lock';
 import { vault } from '$lib/vault.svelte';
+import { screenLock } from '$lib/screen-lock.svelte';
+import { showToast } from '$lib/toast.svelte';
 import SunMoon from '@lucide/svelte/icons/sun-moon';
 import { toggleTheme } from '$lib/theme';
 import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
@@ -93,6 +96,18 @@ export const COMMANDS: CommandDef[] = [
 		keywords: ['password', 'keepass', 'close'],
 		icon: LockKeyhole,
 		run: () => vault.lock()
+	},
+	{
+		code: 'slock',
+		aliases: ['screen'],
+		label: 'Lock screen',
+		description: 'Hide the app behind your screen password until you enter it.',
+		keywords: ['lock', 'screen', 'password', 'privacy', 'secure', 'away'],
+		icon: Lock,
+		run: async () => {
+			const result = await screenLock.lock();
+			if (!result.ok && result.error) showToast(result.error, 'error');
+		}
 	},
 	{
 		code: 'qrcode',

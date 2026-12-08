@@ -44,6 +44,12 @@
 - If you create a new tool like, for example, `yt-search.mjs`, document it in a `docs/TOOLS.md` file.
 - UI standards and layout decisions live in `docs/DESIGN.md`. Consult it before adding or changing controls, comment buttons, collapsible sections, page widths, spacing, colors, typography or component sizes. Reuse the documented patterns.
 - New skills go into `.agents`, not `.opencode` and not `.claude`.
+- Keep `.agents/skills/fermentario-api/SKILL.md` current when API routes,
+  request/response contracts, feature areas or agent permissions change. The
+  skill is shipped to the user from Settings → Agents; update its examples and
+  read/write limits in the same change as the API capability. Bump
+  `.agents/skills/fermentario-api/VERSION` whenever the skill changes; Settings
+  → Agents offers a safe update for managed copies and never overwrites local edits.
 - Avoid assuming things as much as possible (while still being effective); when in doubt, verify or ask. Especially on important implementations.
 - Read the installed source before asserting how a dependency behaves. `node_modules/@sveltejs/kit/src/core/config/options.js` settled a question that three wrong assumptions could not.
 - If you have trouble solving a problem, check `docs/lessons-learned.md`.

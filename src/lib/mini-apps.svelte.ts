@@ -4,6 +4,7 @@ import Timer from '@lucide/svelte/icons/timer';
 import SquarePen from '@lucide/svelte/icons/square-pen';
 import LibraryBig from '@lucide/svelte/icons/library-big';
 import KeyRound from '@lucide/svelte/icons/key-round';
+import MessageCircle from '@lucide/svelte/icons/message-circle';
 import { newNote } from '$lib/new-note.svelte';
 import { vault } from '$lib/vault.svelte';
 import type { Note } from '$lib/types';
@@ -15,6 +16,8 @@ export interface MiniAppDef {
 	/** `link` navigates to `href`; `modal` opens UI in place, with no page. */
 	kind: 'link' | 'modal';
 	href?: string;
+	/** Keep journal-aware tools out of public-page app lists. */
+	adminOnly?: boolean;
 	/** `Mod` renders as ⌘ on Apple and Ctrl elsewhere. Keys live in
 	 *  `src/lib/shortcuts.ts` so the help dialog stays in step. */
 	shortcut?: string[];
@@ -46,6 +49,14 @@ function writeUsage(value: Record<string, Usage>) {
 }
 
 export const MINI_APPS: MiniAppDef[] = [
+	{
+		id: 'agent-chat',
+		label: 'Ask Fermentario',
+		description: 'Ask your configured agent about notes, principles and tasks.',
+		kind: 'modal',
+		adminOnly: true,
+		icon: MessageCircle
+	},
 	{
 		id: 'new-note',
 		label: 'New note',
@@ -81,6 +92,11 @@ export const MINI_APPS: MiniAppDef[] = [
 
 class MiniAppsStore {
 	open = $state(false);
+	openAgentChat = $state(false);
+	/** Keep the chat mounted after the first open so minimizing does not cancel it. */
+	agentChatMounted = $state(false);
+	/** True while the agent chat streams an answer, also when it is minimized. */
+	agentChatActive = $state(false);
 	usage = $state<Record<string, Usage>>({});
 	latestNote = $state<Note | null>(null);
 	latestNoteLoaded = $state(false);
@@ -113,9 +129,9 @@ class MiniAppsStore {
 		return best;
 	}
 
-	orderedApps(): MiniAppDef[] {
+	orderedApps(includeAdminOnly = false): MiniAppDef[] {
 		const usage = this.usage;
-		return [...MINI_APPS]
+		return MINI_APPS.filter((app) => includeAdminOnly || !app.adminOnly)
 			.sort((a, b) => {
 			if (a.id === 'new-note') return -1;
 			if (b.id === 'new-note') return 1;
@@ -177,6 +193,11 @@ export function openMiniApp(app: MiniAppDef) {
 		}
 		if (app.id === 'new-note') {
 			newNote.openModal();
+			return;
+		}
+		if (app.id === 'agent-chat') {
+			miniApps.agentChatMounted = true;
+			miniApps.openAgentChat = true;
 			return;
 		}
 		return;

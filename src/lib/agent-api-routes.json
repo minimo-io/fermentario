@@ -1,0 +1,172 @@
+[
+  {
+    "path": "/api/notes",
+    "query": ["limit", "before", "before_id", "tag", "featured", "published", "view"],
+    "description": "Notes, newest first. Supports cursor pagination with limit, before and before_id; continue until hasMore is false."
+  },
+  {
+    "path": "/api/notes/{id}",
+    "query": [],
+    "description": "One note with its full current content."
+  },
+  {
+    "path": "/api/notes/{id}/comments",
+    "query": [],
+    "description": "Comments on one note."
+  },
+  {
+    "path": "/api/principles",
+    "query": ["tag"],
+    "description": "All principles, or principles for one tag."
+  },
+  {
+    "path": "/api/principles/{id}",
+    "query": [],
+    "description": "One current principle."
+  },
+  {
+    "path": "/api/principles/{id}/comments",
+    "query": [],
+    "description": "Comments on one principle."
+  },
+  {
+    "path": "/api/search",
+    "query": ["q"],
+    "description": "Search current journal records."
+  },
+  {
+    "path": "/api/tags",
+    "query": [],
+    "description": "Tag colors."
+  },
+  {
+    "path": "/api/tag-cloud",
+    "query": [],
+    "description": "Tag names and current counts."
+  },
+  {
+    "path": "/api/todo/groups",
+    "query": [],
+    "description": "To-Do groups."
+  },
+  {
+    "path": "/api/todo/groups/{id}/items",
+    "query": [],
+    "description": "Current items in one To-Do group."
+  },
+  {
+    "path": "/api/todo/items",
+    "query": ["urgent", "inprogress", "done", "limit", "before", "before_id", "tag"],
+    "description": "To-Do items filtered by supported query options. Done items support cursor pagination."
+  },
+  {
+    "path": "/api/todo/items/{id}",
+    "query": [],
+    "description": "One current To-Do item."
+  },
+  {
+    "path": "/api/todo/items/{id}/comments",
+    "query": [],
+    "description": "Comments on one To-Do item."
+  },
+  {
+    "path": "/api/books",
+    "query": [],
+    "description": "Library book metadata."
+  },
+  {
+    "path": "/api/books/{id}",
+    "query": [],
+    "description": "One book's metadata."
+  },
+  {
+    "path": "/api/books/{id}/notes",
+    "query": ["limit", "before", "before_id"],
+    "description": "Highlights and notes for one book. Supports cursor pagination."
+  },
+  {
+    "path": "/api/time-tracker",
+    "query": ["tag"],
+    "description": "Recent time entries and the running entry, optionally filtered by tag."
+  },
+  {
+    "path": "/api/time-tracker/stats",
+    "query": ["period", "at"],
+    "description": "Current time-tracking totals for a period."
+  },
+  {
+    "path": "/api/holdings",
+    "query": [],
+    "description": "Current holdings summary."
+  },
+  {
+    "path": "/api/holdings/actions",
+    "query": ["limit", "before", "before_id"],
+    "description": "Buy and sell history. Supports cursor pagination."
+  },
+  {
+    "path": "/api/holdings/{id}/actions",
+    "query": [],
+    "description": "Buy and sell history for one holding."
+  },
+  {
+    "path": "/api/stocks/items",
+    "query": [],
+    "description": "Current stock and supplies inventory."
+  },
+  {
+    "path": "/api/stocks/items/{id}",
+    "query": [],
+    "description": "One current stock or supplies item."
+  },
+  {
+    "path": "/api/stocks/items/{id}/actions",
+    "query": [],
+    "description": "Consumption history for one stock or supplies item."
+  },
+  {
+    "path": "/api/stocks/goals",
+    "query": [],
+    "description": "Stock and supplies goals."
+  },
+  {
+    "path": "/api/stocks/registries",
+    "query": [],
+    "description": "Stock and supplies brands and categories."
+  },
+  {
+    "path": "/api/trading/orgs",
+    "query": [],
+    "description": "Trading venues and their saved cost rules."
+  },
+  {
+    "path": "/api/trading/tickers",
+    "query": [],
+    "description": "Saved trading ticker list."
+  },
+  {
+    "path": "/api/trading/orders",
+    "query": ["org"],
+    "description": "Saved trading orders for one venue."
+  },
+  {
+    "path": "/api/trading/summary",
+    "query": ["org"],
+    "description": "Saved trading summary. Live quote refresh options are not allowed."
+  },
+  {
+    "path": "/api/nostr/events",
+    "query": ["limit"],
+    "description": "Recent Nostr events already stored in the journal."
+  },
+  {
+    "path": "/api/nostr/heatmap",
+    "query": [],
+    "description": "Per-day counts of stored Nostr notes and replies."
+  },
+  {
+    "path": "/api/stats/heatmap",
+    "query": [],
+    "description": "Note and trade counts per day."
+  }
+]
