@@ -6,7 +6,7 @@
 	import NoteCover from '$lib/components/NoteCover.svelte';
 	import { getNoteHeadings, renderNoteContent, type NoteHeading } from '$lib/note-links';
 	import { createNoteFold } from '$lib/note-fold.svelte';
-	import type { Note } from '$lib/types';
+	import type { Note, NoteTextHighlight } from '$lib/types';
 	import { onMount, tick } from 'svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { slide } from 'svelte/transition';
@@ -41,7 +41,7 @@
 	}: Props = $props();
 	let contentsOpen = $state(true);
 	let collapsedHeadings = $state<Record<string, boolean>>({});
-	type SavedHighlight = { id: string; quote: string; prefix: string; suffix: string };
+	type SavedHighlight = NoteTextHighlight;
 	type HighlightAction = { quote: string; prefix: string; suffix: string; top: number; left: number; removeId?: string };
 	let savedHighlights = $state<SavedHighlight[]>([]);
 	let highlightAction = $state<HighlightAction | null>(null);
@@ -60,6 +60,10 @@
 		}
 		return roots;
 	});
+	function countHeadingItems(items: HeadingItem[]): number {
+		return items.reduce((total, item) => total + 1 + countHeadingItems(item.children), 0);
+	}
+	const headingCount = $derived(countHeadingItems(headings));
 
 	function contentsStorageKey() {
 		return `ferm:note-contents:${note.id}`;
@@ -84,6 +88,27 @@
 	const fold = createNoteFold();
 	const contentEl = $derived(fold.textEls[note.id] ?? null);
 	const html = $derived(renderNoteContent(note.content, note.linkedNotes, { publicUi, headings: variant === 'page' && !preview, noteId: preview ? undefined : note.id }));
+
+	$effect(() => {
+		if (variant !== 'row' || publicUi) return;
+		const highlights = note.highlights ?? [];
+		savedHighlights = highlights;
+		if (highlights.length === 0) return;
+		// List rows receive highlight anchors with their note data. Apply after
+		// Markdown has reached the DOM so the same quote matching works as on
+		// the full note page.
+		void html;
+		void tick().then(() => applyHighlightMarks());
+	});
+
+	$effect(() => {
+		// The fold measurement can swap the body element after marks were first
+		// applied: foldable notes remount through the fold branch with fresh
+		// {@html} markup, which would leave long notes unhighlighted in lists.
+		// Re-apply whenever the content element identity or the saved set changes.
+		if (!contentEl || savedHighlights.length === 0) return;
+		void tick().then(() => applyHighlightMarks());
+	});
 
 	function highlightsEnabled() {
 		return enableHighlights && variant === 'page' && !preview;
@@ -180,20 +205,34 @@
 		}
 	}
 
-	onMount(() => {
-		if (!highlightsEnabled()) return;
-		let disposed = false;
+	$effect(() => {
+		// Row lists own their highlights via note.highlights (see the row effect
+		// above); clearing them here would wipe whatever that effect just set.
+		if (variant === 'row') return;
+		const noteId = note.id;
+		const enabled = highlightsEnabled();
+		highlightAction = null;
+		savedHighlights = [];
+		if (!enabled) return;
+
+		const controller = new AbortController();
 		const applySavedHighlights = async () => {
-			const response = await fetch(`/api/notes/${encodeURIComponent(note.id)}/highlights`);
-			if (!response.ok) return;
-			const data = await response.json() as { highlights?: SavedHighlight[] };
-			if (disposed) return;
-			savedHighlights = data.highlights ?? [];
-			await tick();
-			applyHighlightMarks();
+			try {
+				const response = await fetch(`/api/notes/${encodeURIComponent(noteId)}/highlights`, {
+					signal: controller.signal
+				});
+				if (!response.ok) return;
+				const data = await response.json() as { highlights?: SavedHighlight[] };
+				if (controller.signal.aborted) return;
+				savedHighlights = data.highlights ?? [];
+				await tick();
+				if (!controller.signal.aborted) applyHighlightMarks();
+			} catch {
+				// A note change aborts the old request; highlight loading stays quiet on errors.
+			}
 		};
-		void applySavedHighlights().catch(() => {});
-		return () => { disposed = true; };
+		void applySavedHighlights();
+		return () => controller.abort();
 	});
 
 	function highlightSelection(node: HTMLElement) {
@@ -378,7 +417,7 @@
 	<div class="mb-1.5"><NoteLinkPills links={note.linkedNotes ?? []} {publicUi} /></div>
 {/if}
 
-{#if headings.length > 0}
+{#if headingCount > 1}
 	<nav data-note-contents={note.id} class="my-4 rounded-xl border border-stone-200/80 bg-stone-50/80 px-4 py-3 dark:border-stone-800 dark:bg-stone-950/50" aria-label="Note contents">
 		<button type="button" class="flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400" aria-expanded={contentsOpen} onclick={toggleContents}>
 			<span>Contents</span>
