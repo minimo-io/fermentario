@@ -12,6 +12,13 @@ type Capability = {
 
 const capabilities = new Map<string, Capability>();
 
+/** adapter-node reports `url.origin` as `https` unless ORIGIN is set, but its
+ *  listener is plain HTTP. The agent runs on this machine, so it calls the
+ *  server over HTTP at the same host and port. */
+export function agentApiOrigin(url: URL): string {
+	return `http://${url.host}`;
+}
+
 export function createAgentApiCapability(journalId: string, origin: string): string {
 	const token = randomBytes(32).toString('base64url');
 	capabilities.set(token, {

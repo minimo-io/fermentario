@@ -36,6 +36,8 @@ export interface Note {
 	tags?: string[];
 	pending?: boolean;
 	featured?: boolean;
+	/** Private importance flag; public note responses omit it. */
+	important?: boolean;
 	video?: string;
 	published?: boolean;
 	monospace?: boolean;
@@ -48,6 +50,15 @@ export interface Note {
 	coverId?: string | null;
 	commentCount?: number;
 	linkedNotes?: LinkRef[];
+	/** Saved private text selections included by admin list requests that opt in. */
+	highlights?: NoteTextHighlight[];
+}
+
+export interface NoteTextHighlight {
+	id: string;
+	quote: string;
+	prefix: string;
+	suffix: string;
 }
 
 export type HoldingCategory = 'btc' | 'fii' | 'cash';

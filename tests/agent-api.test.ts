@@ -3,6 +3,58 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { agentApiCatalog, matchAgentApiRead } from '../src/lib/agent-api.mjs';
+import { buildAgentArgs } from '../src/lib/agent-cli.ts';
+import { parseCodexModels, parseOpenCodeModels } from '../src/lib/agent-models.ts';
+
+test('OpenCode model catalog keeps unique, valid model ids', () => {
+	assert.deepEqual(
+		parseOpenCodeModels('provider/model\nprovider/model\nprovider/second#fast\nnot-a-model\n--model malicious'),
+		[
+			{ id: 'provider/model', label: 'provider/model' },
+			{ id: 'provider/second#fast', label: 'provider/second#fast' }
+		]
+	);
+});
+
+test('Codex model catalog excludes hidden, unsupported and invalid entries', () => {
+	const models = parseCodexModels(JSON.stringify({
+		models: [
+			{ slug: 'gpt-6-luna', display_name: 'GPT-6 Luna', visibility: 'list', supported_in_api: true },
+			{ slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide', supported_in_api: true },
+			{ slug: 'not supported', display_name: 'Invalid', visibility: 'list', supported_in_api: true },
+			{ slug: 'gpt-unavailable', display_name: 'Unavailable', visibility: 'list', supported_in_api: false }
+		]
+	}));
+	assert.deepEqual(models, [{ id: 'gpt-6-luna', label: 'GPT-6 Luna' }]);
+});
+
+test('agent CLI args pass the selected model for new and resumed sessions', () => {
+	const base = {
+		scriptPath: '/repo/scripts/fermentario-agent-mcp.mjs',
+		serverName: 'fermentario_chat_test',
+		model: 'opencode-go/model-fast',
+		prompt: 'Answer briefly.',
+		cwd: '/repo',
+		nodePath: '/usr/bin/node'
+	};
+	const openCodeNew = buildAgentArgs('opencode', { ...base, sessionId: null });
+	assert.deepEqual(openCodeNew.slice(-3), ['--model', 'opencode-go/model-fast', 'Answer briefly.']);
+
+	const openCodeResume = buildAgentArgs('opencode', { ...base, sessionId: 'ses_12345678' });
+	assert.deepEqual(openCodeResume.slice(-3), ['--session', 'ses_12345678', 'Answer briefly.']);
+
+	const codexNew = buildAgentArgs('codex', { ...base, model: 'gpt-6-luna', sessionId: null });
+	assert.ok(codexNew.includes('--model'));
+	assert.ok(codexNew.includes('gpt-6-luna'));
+	assert.ok(codexNew.includes('--json'));
+
+	const codexResume = buildAgentArgs('codex', { ...base, model: 'gpt-6-luna', sessionId: '12345678-1234-4123-8123-123456789abc' });
+	const resumeAt = codexResume.indexOf('resume');
+	assert.ok(resumeAt >= 0);
+	assert.deepEqual(codexResume.slice(resumeAt, resumeAt + 5), [
+		'resume', '--model', 'gpt-6-luna', '12345678-1234-4123-8123-123456789abc', '--json'
+	]);
+});
 
 test('catalog provides current read-only APIs across Fermentario data areas', () => {
 	const paths = agentApiCatalog().map((route) => route.path);
@@ -80,7 +132,8 @@ test('MCP server lists the API tools and catalog without an agent call', async (
 		assert.deepEqual(tools, ['catalog', 'api_get']);
 		assert.ok(returnedTools.every((tool) => tool.annotations?.readOnlyHint));
 		const catalog = await request(3, 'tools/call', { name: 'catalog', arguments: {} });
-		const returned = (catalog.result as { structuredContent: { routes: { path: string }[] } }).structuredContent;
+		const text = (catalog.result as { content: { text: string }[] }).content[0].text;
+		const returned = JSON.parse(text) as { routes: { path: string }[] };
 		assert.ok(returned.routes.some((route) => route.path === '/api/notes'));
 	} finally {
 		lines.close();

@@ -7,5 +7,6 @@ export async function GET({ params }) {
 	const note = getNote(params.id);
 	if (!publicConfig.notesEnabled || !note || !note.published) return json({ error: 'not found' }, { status: 404 });
 	const comments = listNoteComments(note.id);
-	return json({ note, comments, publicConfig });
+	const { important: _private, ...publicNote } = note;
+	return json({ note: publicNote, comments, publicConfig });
 }

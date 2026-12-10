@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
+	import { fade, fly, slide } from 'svelte/transition';
 	import Send from '@lucide/svelte/icons/send';
 	import X from '@lucide/svelte/icons/x';
+	import Settings2 from '@lucide/svelte/icons/settings-2';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Square from '@lucide/svelte/icons/square';
@@ -10,16 +12,23 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { BACKDROP_MS, PANEL_MS, PANEL_Y, motionMs } from '$lib/motion';
 	import { miniApps } from '$lib/mini-apps.svelte';
-	import type { AgentTurn } from '$lib/agent-chat';
+	import {
+		compactAgentHistory,
+		isLegacyOpenCodeAgentError,
+		type AgentTurn
+	} from '$lib/agent-chat';
+	import { renderChatMarkdown } from '$lib/chat-markdown';
 
 	type SkillStatus = {
 		state: 'missing' | 'current' | 'update-available' | 'modified' | 'unknown';
 		currentVersion: string;
 		installedVersion: string | null;
 	};
+	type AgentModel = { id: string; label: string };
 	type AgentStatus = {
-		agents: { id: string; version: string }[];
+		agents: { id: string; version: string; models: AgentModel[] }[];
 		selected: string | null;
+		selectedModel: string;
 		skill: SkillStatus | null;
 	};
 	type PersistedChat = {
@@ -37,11 +46,13 @@
 	let storageError = $state('');
 	let progress = $state('');
 	let status = $state<AgentStatus | null>(null);
+	let savingSelection = $state(false);
 	let conversation = $state<HTMLDivElement | null>(null);
 	let storageKey = $state('');
 	let restored = $state(false);
 	let confirmingNew = $state(false);
 	let cleanupWarning = $state('');
+	let agentSettingsOpen = $state(false);
 	let activeRequest: AbortController | null = null;
 	let activeSend: Promise<void> | null = null;
 
@@ -73,14 +84,19 @@
 		}
 	}
 
+	async function loadStatus() {
+		const response = await fetch('/api/agents?models=1', { cache: 'no-store' });
+		const data = await response.json() as AgentStatus & { error?: string };
+		if (!response.ok) throw new Error(data.error ?? 'Could not check the configured agent.');
+		status = data;
+	}
+
 	async function initialize() {
 		try {
-			const [agentResponse, journalResponse] = await Promise.all([
-				fetch('/api/agents', { cache: 'no-store' }),
+			const [, journalResponse] = await Promise.all([
+				loadStatus(),
 				fetch('/api/journal', { cache: 'no-store' })
 			]);
-			if (!agentResponse.ok) throw new Error('Could not check the configured agent.');
-			status = await agentResponse.json() as AgentStatus;
 			if (!journalResponse.ok) throw new Error('Could not find the active journal.');
 			const journalStatus = await journalResponse.json() as {
 				state?: string;
@@ -107,11 +123,17 @@
 	let initialized = false;
 
 	// The modal stays mounted while minimized so a running answer can finish.
-	// Restore the conversation only on the first open.
+	// Restore the conversation once and refresh harness/model choices on reopen.
 	$effect(() => {
-		if (!open || initialized) return;
-		initialized = true;
-		void initialize();
+		if (!open) return;
+		if (!initialized) {
+			initialized = true;
+			void initialize();
+			return;
+		}
+		// Settings may have changed the agent or installed a new model while
+		// the modal stayed mounted. Refresh the choices on each open.
+		void loadStatus().catch(() => {});
 	});
 
 	onMount(() => () => {
@@ -150,6 +172,73 @@
 		activeRequest?.abort();
 	}
 
+	function agentLabel(id: string): string {
+		if (id === 'opencode') return 'OpenCode';
+		if (id === 'codex') return 'Codex';
+		return id;
+	}
+
+	const selectedAgent = $derived(status?.agents.find((agent) => agent.id === status?.selected) ?? null);
+
+	const modelGroups = $derived.by(() => {
+		const groups = new Map<string, AgentModel[]>();
+		for (const model of selectedAgent?.models ?? []) {
+			const slash = model.id.indexOf('/');
+			const group = slash > 0 ? model.id.slice(0, slash) : 'Models';
+			const list = groups.get(group);
+			if (list) list.push(model);
+			else groups.set(group, [model]);
+		}
+		return [...groups].map(([label, models]) => ({ label, models }));
+	});
+
+	function modelLabel(model: AgentModel): string {
+		const slash = model.id.indexOf('/');
+		return slash > 0 ? model.id.slice(slash + 1) : model.label;
+	}
+
+	async function chooseAgent(id: string) {
+		if (!status || savingSelection || busy || id === status.selected) return;
+		savingSelection = true;
+		error = '';
+		try {
+			const response = await fetch('/api/agents', {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ provider: id })
+			});
+			const data = await response.json() as { error?: string };
+			if (!response.ok) throw new Error(data.error ?? 'Could not save the agent.');
+			await loadStatus();
+		} catch (cause) {
+			error = (cause as Error).message || 'Could not save the agent.';
+			await loadStatus().catch(() => {});
+		} finally {
+			savingSelection = false;
+		}
+	}
+
+	async function chooseModel(model: string) {
+		if (!status?.selected || savingSelection || busy || model === status.selectedModel) return;
+		savingSelection = true;
+		error = '';
+		try {
+			const response = await fetch('/api/agents', {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ provider: status.selected, model })
+			});
+			const data = await response.json() as { selectedModel?: string; error?: string };
+			if (!response.ok) throw new Error(data.error ?? 'Could not save the model.');
+			status = { ...status, selectedModel: data.selectedModel ?? '' };
+		} catch (cause) {
+			error = (cause as Error).message || 'Could not save the model.';
+			await loadStatus().catch(() => {});
+		} finally {
+			savingSelection = false;
+		}
+	}
+
 	function addAssistantText(text: string, stream: { value: boolean }) {
 		if (!stream.value) {
 			turns = [...turns, { role: 'assistant', content: text }];
@@ -176,10 +265,9 @@
 	async function runSend() {
 		const question = input.trim();
 		if (!question || busy || !restored || !storageKey || !status?.selected) return;
-		const history = [...turns];
 		input = '';
 		error = '';
-		progress = 'Connecting to Fermentario’s live API…';
+		progress = 'Starting the selected harness…';
 		turns = [...turns, { role: 'user', content: question }];
 		saveConversation();
 		busy = true;
@@ -187,68 +275,93 @@
 		const controller = new AbortController();
 		activeRequest = controller;
 		const assistantOpen = { value: false };
-		let completed = false;
 		try {
 			if (controller.signal.aborted) return;
 			const provider = status.selected;
-			const response = await fetch('/api/agents', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				signal: controller.signal,
-				body: JSON.stringify({
-					message: question,
-					history: history.slice(-8),
-					historyOmitted: Math.max(0, history.length - 8),
-					sessionId: sessions[provider]
-				})
-			});
-			if (!response.ok) {
-				const data = await response.json().catch(() => null) as { error?: string } | null;
-				throw new Error(data?.error ?? 'The agent could not answer.');
-			}
-			if (!response.body) throw new Error('The agent did not open a response stream.');
-			progress = 'Waiting for the agent…';
-			const reader = response.body.getReader();
-			const decoder = new TextDecoder();
-			let buffer = '';
-			const handleBlock = (block: string) => {
-				const data = block.split(/\r?\n/)
-					.filter((line) => line.startsWith('data:'))
-					.map((line) => line.slice(5).trim())
-					.join('\n');
-				if (!data) return;
-				const event = JSON.parse(data) as {
-					type?: string; message?: string; sessionId?: string; text?: string;
-				};
-				if (event.type === 'progress' && event.message) progress = event.message;
-				else if (event.type === 'session' && event.sessionId) {
-					sessions = { ...sessions, [provider]: event.sessionId };
-					saveConversation();
-				} else if (event.type === 'delta' && event.text) {
-					progress = '';
-					addAssistantText(event.text, assistantOpen);
-				} else if (event.type === 'done') {
-					completed = true;
-					progress = '';
-					saveConversation();
-				} else if (event.type === 'error') {
-					throw new Error(event.message ?? 'The agent could not answer.');
-				}
-			};
+			let retriedLegacySession = false;
 			while (true) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				buffer += decoder.decode(value, { stream: true });
-				let split = buffer.indexOf('\n\n');
-				while (split >= 0) {
-					handleBlock(buffer.slice(0, split));
-					buffer = buffer.slice(split + 2);
-					split = buffer.indexOf('\n\n');
+				const sessionId = sessions[provider] ?? null;
+				// Keep a compact recovery seed with resumed requests. The server
+				// ignores it unless an older OpenCode session cannot be resumed.
+				const seed = compactAgentHistory(turns);
+				const response = await fetch('/api/agents', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					signal: controller.signal,
+					body: JSON.stringify({
+						message: question,
+						sessionId,
+						history: seed,
+						historyOmitted: Math.max(0, turns.length - seed.length)
+					})
+				});
+				if (!response.ok) {
+					const data = await response.json().catch(() => null) as { error?: string } | null;
+					throw new Error(data?.error ?? 'The agent could not answer.');
 				}
+				if (!response.body) throw new Error('The agent did not open a response stream.');
+				progress = 'Waiting for the agent…';
+				const reader = response.body.getReader();
+				const decoder = new TextDecoder();
+				let buffer = '';
+				let completed = false;
+				let streamError = '';
+				const handleBlock = (block: string) => {
+					const data = block.split(/\r?\n/)
+						.filter((line) => line.startsWith('data:'))
+						.map((line) => line.slice(5).trim())
+						.join('\n');
+					if (!data) return;
+					const event = JSON.parse(data) as {
+						type?: string; message?: string; sessionId?: string; text?: string;
+					};
+					if (event.type === 'progress' && event.message) progress = event.message;
+					else if (event.type === 'session' && event.sessionId) {
+						sessions = { ...sessions, [provider]: event.sessionId };
+						saveConversation();
+					} else if (event.type === 'delta' && event.text) {
+						progress = '';
+						addAssistantText(event.text, assistantOpen);
+					} else if (event.type === 'done') {
+						completed = true;
+						progress = '';
+						saveConversation();
+					} else if (event.type === 'error') {
+						streamError = event.message ?? 'The agent could not answer.';
+					}
+				};
+				while (true) {
+					const { done, value } = await reader.read();
+					if (done) break;
+					buffer += decoder.decode(value, { stream: true });
+					let split = buffer.indexOf('\n\n');
+					while (split >= 0) {
+						handleBlock(buffer.slice(0, split));
+						buffer = buffer.slice(split + 2);
+						split = buffer.indexOf('\n\n');
+					}
+				}
+				buffer += decoder.decode();
+				if (buffer.trim()) handleBlock(buffer);
+				if (
+					!retriedLegacySession &&
+					provider === 'opencode' &&
+					sessionId &&
+					!assistantOpen.value &&
+					isLegacyOpenCodeAgentError(streamError)
+				) {
+					retriedLegacySession = true;
+					const nextSessions = { ...sessions };
+					delete nextSessions[provider];
+					sessions = nextSessions;
+					saveConversation();
+					progress = 'Restoring this conversation in a new session…';
+					continue;
+				}
+				if (streamError) throw new Error(streamError);
+				if (!completed) throw new Error('The agent response ended before it was complete.');
+				break;
 			}
-			buffer += decoder.decode();
-			if (buffer.trim()) handleBlock(buffer);
-			if (!completed) throw new Error('The agent response ended before it was complete.');
 		} catch (cause) {
 			if ((cause as Error).name !== 'AbortError') error = (cause as Error).message || 'The agent could not answer.';
 		} finally {
@@ -310,22 +423,85 @@
 {#if open}
 <div
 	class="fixed inset-0 z-[60] flex items-end justify-center bg-stone-900/40 p-0 backdrop-blur-md dark:bg-black/60 sm:items-center sm:p-4"
-	role="dialog" aria-modal="true" aria-label="Ask Fermentario" tabindex="-1"
+	role="dialog" aria-modal="true" aria-label="Ask" tabindex="-1"
 	onclick={(event) => { if (event.target === event.currentTarget) closeChat(); }}
 	onkeydown={(event) => { if (event.key === 'Escape') closeChat(); }}
 	transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 >
 	<section class="flex h-[min(88dvh,760px)] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl dark:bg-stone-900 sm:rounded-2xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-		<header class="flex shrink-0 items-center gap-3 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
-			<span class="grid h-9 w-9 place-items-center rounded-xl bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200"><MessageCircle class="h-4 w-4" /></span>
-			<div class="min-w-0 flex-1">
-				<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Ask Fermentario</h2>
-				<p class="text-xs text-stone-500 dark:text-stone-400">
-					{!restored ? 'Loading conversation…' : status?.selected ? `Connected to ${status.selected}${storageKey ? ' · Conversation saved' : ''}` : 'No agent selected'}
-				</p>
+		<header class="shrink-0 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
+			<div class="flex items-center gap-3">
+				<span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200"><MessageCircle class="h-4 w-4" /></span>
+				<div class="min-w-0 flex-1">
+					<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Ask</h2>
+					<p class="truncate text-xs text-stone-500 dark:text-stone-400">
+						{!restored ? 'Loading conversation…' : storageKey ? 'Conversation saved in this browser' : status?.agents.length ? 'Choose the agent and model that answer.' : 'No supported agent installed.'}
+					</p>
+				</div>
+				<button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800" aria-label="Start a new conversation" title="Start a new conversation" disabled={!restored} onclick={requestNewConversation}><SquarePen class="h-4 w-4" /></button>
+				{#if restored && status?.agents.length}
+					<button
+						type="button"
+						class="flex h-8 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+						aria-label="Configure harness and model"
+						title="Configure harness and model"
+						aria-expanded={agentSettingsOpen}
+						onclick={() => (agentSettingsOpen = !agentSettingsOpen)}
+					>
+						<Settings2 class="h-4 w-4" />
+						<ChevronDown class="h-3 w-3 transition-transform duration-200 motion-reduce:transition-none {agentSettingsOpen ? 'rotate-180' : ''}" />
+					</button>
+				{/if}
+				<button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close" onclick={closeChat}><X class="h-4 w-4" /></button>
 			</div>
-			<button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800" aria-label="Start a new conversation" title="Start a new conversation" disabled={!restored} onclick={requestNewConversation}><SquarePen class="h-4 w-4" /></button>
-			<button type="button" class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close" onclick={closeChat}><X class="h-4 w-4" /></button>
+			{#if restored && status?.agents.length}
+				{#if agentSettingsOpen}
+					<div id="agent-chat-settings" transition:slide={{ duration: motionMs(180) }} class="mt-2.5">
+						<div class="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+							<label class="flex min-w-0 flex-1 items-center gap-1.5">
+								<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-stone-400">Harness</span>
+								<select
+									class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-400 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200"
+									aria-label="Harness"
+									value={status.selected ?? ''}
+									disabled={savingSelection || busy}
+									onchange={(event) => void chooseAgent(event.currentTarget.value)}
+								>
+									{#if !status.selected}<option value="" disabled>Choose a harness</option>{/if}
+									{#each status.agents as agent (agent.id)}
+										<option value={agent.id}>{agentLabel(agent.id)}</option>
+									{/each}
+								</select>
+							</label>
+							<label class="flex min-w-0 flex-[1.4] items-center gap-1.5">
+								<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-stone-400">Model</span>
+								<select
+									class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-400 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200"
+									aria-label="Model"
+									value={status.selectedModel}
+									disabled={savingSelection || busy || !status.selected}
+									onchange={(event) => void chooseModel(event.currentTarget.value)}
+								>
+									<option value="">Use harness default</option>
+									{#each modelGroups as group (group.label)}
+										<optgroup label={group.label}>
+											{#each group.models as model (model.id)}
+												<option value={model.id}>{modelLabel(model)}</option>
+											{/each}
+										</optgroup>
+									{/each}
+								</select>
+							</label>
+							{#if savingSelection}<LoaderCircle class="h-3.5 w-3.5 shrink-0 animate-spin self-center text-stone-400" aria-label="Saving selection" />{/if}
+						</div>
+						{#if status.selected && selectedAgent && selectedAgent.models.length === 0}
+							<p class="mt-1 text-[10px] text-stone-400">The model list is unavailable. The harness default will answer.</p>
+						{/if}
+					</div>
+				{/if}
+			{:else if restored && status && status.agents.length === 0}
+				<p class="mt-2 text-[11px] text-amber-700 dark:text-amber-300">No supported harness is installed on this server. Install OpenCode or Codex CLI, then reload.</p>
+			{/if}
 		</header>
 		<div bind:this={conversation} class="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-4 py-5">
 			{#if !restored}
@@ -333,7 +509,7 @@
 			{:else if turns.length === 0}
 				<div class="mx-auto mt-8 max-w-md text-center">
 					<h3 class="text-base font-semibold text-stone-800 dark:text-stone-100">What would you like to explore?</h3>
-					<p class="mt-2 text-sm text-stone-500 dark:text-stone-400">Ask about your journal. The agent can query current Fermentario data through read-only API tools.</p>
+					<p class="mt-2 text-sm text-stone-500 dark:text-stone-400">Ask about your journal or the code. The agent has the same access as OpenCode in a terminal: it can read and change notes, files and code.</p>
 					<div class="mt-5 flex flex-wrap justify-center gap-2">
 						{#each ['Summarize my latest notes', 'What principles guide me?', 'What tasks are still open?'] as suggestion}
 							<button class="rounded-full border border-stone-200 px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800" onclick={() => (input = suggestion)}>{suggestion}</button>
@@ -343,7 +519,11 @@
 			{/if}
 			{#each turns as turn, i (`${i}-${turn.role}`)}
 				<div class="flex {turn.role === 'user' ? 'justify-end' : 'justify-start'}">
-					<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-relaxed {turn.role === 'user' ? 'bg-stone-900 text-white dark:bg-stone-700' : 'bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-100'}">{turn.content}</div>
+					{#if turn.role === 'user'}
+						<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl bg-stone-900 px-4 py-3 text-sm leading-relaxed text-white dark:bg-stone-700">{turn.content}</div>
+					{:else}
+						<div class="note-markdown chat-markdown max-w-[88%] break-words rounded-2xl bg-stone-100 px-4 py-3 text-sm leading-relaxed text-stone-800 dark:bg-stone-800 dark:text-stone-100">{@html renderChatMarkdown(turn.content)}</div>
+					{/if}
 				</div>
 			{/each}
 			{#if !busy && turns.at(-1)?.role === 'user'}
@@ -367,7 +547,7 @@
 				<button type="submit" aria-label="Send question" disabled={!input.trim() || !status?.selected || !storageKey || !restored} class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-stone-900 text-white disabled:opacity-40 dark:bg-stone-700"><Send class="h-4 w-4" /></button>
 			{/if}
 			</div>
-			<p class="mt-1.5 px-2 text-[10px] text-stone-400">Read-only journal data · saved on this browser · Shift+Enter for a new line</p>
+			<p class="mt-1.5 px-2 text-[10px] text-stone-400">Full agent access · saved on this browser · Shift+Enter for a new line</p>
 		</form>
 	</section>
 </div>

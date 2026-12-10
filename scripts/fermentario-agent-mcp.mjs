@@ -110,8 +110,9 @@ async function handle(message) {
 				throw new Error('Unknown Fermentario API tool.');
 			}
 			result(id, {
+				// Send the payload once. `structuredContent` would repeat the same
+				// JSON and double the tokens in a long agent run.
 				content: [{ type: 'text', text: JSON.stringify(value) }],
-				structuredContent: value,
 				isError: false
 			});
 		} catch (cause) {

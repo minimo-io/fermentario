@@ -59,6 +59,8 @@
 	const maxCount = $derived(data.days.reduce((m, d) => Math.max(m, d.count), 0));
 	const maxBuys = $derived(data.trades.reduce((m, t) => Math.max(m, t.buys), 0));
 	const maxSells = $derived(data.trades.reduce((m, t) => Math.max(m, t.sells), 0));
+	const NOTE_RGB = '245, 158, 11';
+	const NOTE_ALPHA = [0, 0.25, 0.5, 0.75, 1] as const;
 
 	const today = new Date();
 	const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
@@ -163,16 +165,25 @@
 		return { columns, labels };
 	});
 
-	function shadeNotes(cell: Cell): string {
-		// One style for every day without notes, past or not yet reached, so the
-		// grid reads as a single uniform block. Only real counts get colour.
-		if (cell.count <= 0) return 'bg-stone-200 dark:bg-stone-700';
-		if (maxCount <= 1) return 'bg-amber-400 dark:bg-amber-600';
-		const ratio = cell.count / maxCount;
-		if (ratio <= 0.25) return 'bg-amber-200 dark:bg-amber-900';
-		if (ratio <= 0.5) return 'bg-amber-300 dark:bg-amber-800';
-		if (ratio <= 0.75) return 'bg-amber-400 dark:bg-amber-600';
-		return 'bg-amber-500';
+	function noteBand(count: number): number {
+		if (count <= 0) return 0;
+		if (maxCount <= 1) return 4;
+		const ratio = count / maxCount;
+		if (ratio <= 0.25) return 1;
+		if (ratio <= 0.5) return 2;
+		if (ratio <= 0.75) return 3;
+		return 4;
+	}
+
+	function noteStyle(cell: Cell): string | undefined {
+		const band = noteBand(cell.count);
+		if (band === 0) return undefined;
+		const alpha = NOTE_ALPHA[band];
+		return `background-image: linear-gradient(rgba(${NOTE_RGB}, ${alpha}), rgba(${NOTE_RGB}, ${alpha}))`;
+	}
+
+	function noteLegendStyle(alpha: number): string {
+		return `background-image: linear-gradient(rgba(${NOTE_RGB}, ${alpha}), rgba(${NOTE_RGB}, ${alpha}))`;
 	}
 
 	// Four bands per side, like the note scale. A day with one event on a
@@ -340,8 +351,8 @@
 										<button
 											type="button"
 											tabindex="-1"
-											class="h-3 w-3 cursor-default rounded-[2px] p-0 {view === 'notes' ? shadeNotes(cell) : tradeClass(cell)} {isToday ? 'ring-1 ring-stone-900/50 dark:ring-stone-100/50' : ''}"
-											style={view === 'trades' ? tradeStyle(cell) : undefined}
+											class="h-3 w-3 cursor-default rounded-[2px] p-0 {view === 'notes' ? 'bg-stone-200 dark:bg-stone-700' : tradeClass(cell)} {isToday ? 'ring-1 ring-stone-900/50 dark:ring-stone-100/50' : ''}"
+											style={view === 'trades' ? tradeStyle(cell) : noteStyle(cell)}
 											aria-label={cell.date.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ': ' + cellText(cell) + (isToday ? ' (today)' : '')}
 											onmouseenter={(e) => showTip(e, cell)}
 											onmouseleave={() => (tip = null)}
@@ -361,10 +372,10 @@
 				<div class="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-stone-400 dark:text-stone-500">
 					<span>less</span>
 					<span class="h-3 w-3 rounded-[2px] bg-stone-200 dark:bg-stone-700"></span>
-					<span class="h-3 w-3 rounded-[2px] bg-amber-200 dark:bg-amber-900"></span>
-					<span class="h-3 w-3 rounded-[2px] bg-amber-300 dark:bg-amber-800"></span>
-					<span class="h-3 w-3 rounded-[2px] bg-amber-400 dark:bg-amber-600"></span>
-					<span class="h-3 w-3 rounded-[2px] bg-amber-500"></span>
+					<span class="h-3 w-3 rounded-[2px] bg-stone-200 dark:bg-stone-700" style={noteLegendStyle(NOTE_ALPHA[1])}></span>
+					<span class="h-3 w-3 rounded-[2px] bg-stone-200 dark:bg-stone-700" style={noteLegendStyle(NOTE_ALPHA[2])}></span>
+					<span class="h-3 w-3 rounded-[2px] bg-stone-200 dark:bg-stone-700" style={noteLegendStyle(NOTE_ALPHA[3])}></span>
+					<span class="h-3 w-3 rounded-[2px] bg-stone-200 dark:bg-stone-700" style={noteLegendStyle(NOTE_ALPHA[4])}></span>
 					<span>more</span>
 					<span class="ml-1 h-3 w-3 rounded-[2px] bg-stone-200 dark:bg-stone-700 ring-1 ring-stone-900/50 dark:ring-stone-100/50"></span>
 					<span>today</span>

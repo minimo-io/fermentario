@@ -59,6 +59,8 @@ export interface CommandDef {
 	keywords?: string[];
 	/** Alternative codes that run the same command. */
 	aliases?: string[];
+	/** The palette still lists the command, but it cannot run now. */
+	disabled?: () => boolean;
 	icon: Component;
 	run: () => void | Promise<void>;
 }
@@ -95,13 +97,16 @@ export const COMMANDS: CommandDef[] = [
 		description: 'Lock the open KeePass database.',
 		keywords: ['password', 'keepass', 'close'],
 		icon: LockKeyhole,
-		run: () => vault.lock()
+		disabled: () => !vault.unlocked,
+		run: () => {
+			if (vault.unlocked) vault.lock();
+		}
 	},
 	{
 		code: 'slock',
 		aliases: ['screen'],
 		label: 'Lock screen',
-		description: 'Hide the app behind your screen password until you enter it.',
+		description: 'Hide the app until you unlock it. A screen password is optional.',
 		keywords: ['lock', 'screen', 'password', 'privacy', 'secure', 'away'],
 		icon: Lock,
 		run: async () => {

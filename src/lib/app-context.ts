@@ -21,6 +21,7 @@ export interface NotesContext {
 	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string) => Promise<Note>;
 	onToggleMonospace: (note: Note) => Promise<void>;
 	onFeatureNote: (note: Note) => void;
+	onImportantNote: (note: Note) => Promise<Note>;
 	onPublishNote: (note: Note) => void;
 	onToggleComments: (note: Note) => Promise<void>;
 	onCoverNote: (note: Note, coverId: string | null) => void;

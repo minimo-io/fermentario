@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Timer from '@lucide/svelte/icons/timer';
 	import Timeline from '$lib/components/Timeline.svelte';
@@ -10,7 +11,7 @@
 	import { showToast } from '$lib/toast.svelte';
 	import { invalidateTagChoices } from '$lib/tag-suggest';
 	import { tagColors } from '$lib/tag-colors.svelte';
-	import TagColorModal from '$lib/components/TagColorModal.svelte';
+	import TagActionsModal from '$lib/components/TagActionsModal.svelte';
 	import TagChip from '$lib/components/TagChip.svelte';
 	import TaskText from '$lib/components/TaskText.svelte';
 	import { contentWidthClass } from '$lib/display';
@@ -28,7 +29,9 @@
 	let timeEntries = $state<TimeEntry[]>([]);
 	let lang = $state('en');
 	let contentClass = $state('max-w-2xl');
-	let colorOpen = $state(false);
+	let actionsOpen = $state(false);
+	let tagColor = $state('gray');
+	let tagDescription = $state('');
 
 	type TagView = 'all' | 'featured' | 'notes' | 'time' | 'todo' | 'principles';
 	let view = $state<TagView | null>(null);
@@ -64,6 +67,9 @@
 		todoItems = data.todoItems ?? [];
 		principleItems = data.principleItems ?? [];
 		timeEntries = data.timeEntries ?? [];
+		tagColor = data.tagMetadata?.color ?? 'gray';
+		tagDescription = data.tagMetadata?.description ?? '';
+		actionsOpen = false;
 	});
 
 	onMount(() => {
@@ -127,6 +133,20 @@
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update note.');
 		}
+	}
+
+	async function important(n: Note) {
+		const res = await loading.track(fetch(`/api/notes/${n.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ important: !n.important })
+		}));
+		const d = await res.json();
+		if (!res.ok) throw new Error(d?.error ?? 'Failed to update note.');
+		const saved = d.note as Note;
+		pager.patch(saved);
+		pinned = pinned.map((item) => item.id === saved.id ? saved : item);
+		showToast(saved.important ? 'Note marked important.' : 'Importance removed.', 'success');
 	}
 
 	async function toggleComments(n: Note) {
@@ -210,16 +230,23 @@
 			>
 				<ArrowLeft class="h-3.5 w-3.5" /> Back
 			</button>
-			<h1 class="mt-3 flex items-center gap-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+			<div class="mt-3 flex items-center gap-2">
+				<h1 class="flex min-w-0 flex-1 items-center gap-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+					<span class="h-4 w-4 shrink-0 rounded-full {tagColors.dot(data.tag)}" aria-hidden="true"></span>
+					<span class="break-words">#{data.tag}</span>
+				</h1>
 				<button
 					type="button"
-					class="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-stone-100 dark:hover:bg-stone-800"
-					aria-label="Change color of #{data.tag}"
-					title="Change color"
-					onclick={() => (colorOpen = true)}
-				><span class="h-4 w-4 rounded-full {tagColors.dot(data.tag)}"></span></button>
-				#{data.tag}
-			</h1>
+					class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:text-stone-500 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+					aria-label="Tag actions"
+					title="Tag actions"
+					aria-haspopup="dialog"
+					onclick={() => (actionsOpen = true)}
+				><EllipsisVertical class="h-5 w-5" /></button>
+			</div>
+			{#if tagDescription}
+				<p class="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-stone-600 dark:text-stone-300">{tagDescription}</p>
+			{/if}
 			<p class="mt-1 text-sm text-stone-500 dark:text-stone-400">
 				{pager.count}
 				{pager.count === 1 ? 'note' : 'notes'} with this tag{#if todoItems.length > 0} · {todoItems.length} {todoItems.length === 1 ? 'to-do' : 'to-dos'}{/if}{#if timeEntries.length > 0} · {timeEntries.length} {timeEntries.length === 1 ? 'time entry' : 'time entries'}{/if}
@@ -258,6 +285,7 @@
 					notes={pinned}
 					onDelete={remove}
 					onFeature={feature}
+					onImportant={important}
 					onPublish={publish}
 					onToggleComments={toggleComments}
 					onToggleMonospace={toggleMonospace}
@@ -282,6 +310,7 @@
 						notes={pager.notes}
 						onDelete={remove}
 						onFeature={feature}
+						onImportant={important}
 						onPublish={publish}
 						onToggleComments={toggleComments}
 						onToggleMonospace={toggleMonospace}
@@ -375,6 +404,15 @@
 	</div>
 </main>
 
-{#if colorOpen}
-	<TagColorModal tag={data.tag} onClose={() => (colorOpen = false)} />
+{#if actionsOpen}
+	<TagActionsModal
+		tag={data.tag}
+		color={tagColor}
+		description={tagDescription}
+		onClose={() => (actionsOpen = false)}
+		onSaved={(metadata) => {
+			tagColor = metadata.color;
+			tagDescription = metadata.description;
+		}}
+	/>
 {/if}

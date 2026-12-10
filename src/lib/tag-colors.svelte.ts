@@ -41,22 +41,42 @@ class TagColorStore {
 	}
 
 	async set(tag: string, color: TagColorKey): Promise<void> {
-		const prev = this.colors[tag];
-		this.colors = { ...this.colors, [tag]: color };
+		await this.update(tag, { color });
+	}
+
+	async update(
+		tag: string,
+		updates: { color?: TagColorKey; description?: string }
+	): Promise<{ tag: string; color: TagColorKey; description: string }> {
+		const cleanTag = tag.trim().toLowerCase();
+		if (!cleanTag) throw new Error('Tag is required.');
+		const previousColor = this.colors[cleanTag];
+		if (updates.color !== undefined) {
+			this.colors = { ...this.colors, [cleanTag]: updates.color };
+		}
 		try {
-			const res = await fetch(`/api/tags/${encodeURIComponent(tag)}`, {
+			const res = await fetch(`/api/tags/${encodeURIComponent(cleanTag)}`, {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ color })
+				body: JSON.stringify(updates)
 			});
-			if (!res.ok) throw new Error('Failed to save color.');
+			const data = await res.json().catch(() => null);
+			if (!res.ok) throw new Error(data?.error ?? 'Failed to save tag.');
+			const color = isTagColorKey(data?.color) ? data.color : this.key(cleanTag);
+			this.colors = { ...this.colors, [cleanTag]: color };
+			return {
+				tag: typeof data?.tag === 'string' ? data.tag : cleanTag,
+				color,
+				description: typeof data?.description === 'string' ? data.description : ''
+			};
 		} catch (e) {
-			if (prev === undefined) {
+			if (updates.color === undefined) throw e;
+			if (previousColor === undefined) {
 				const next = { ...this.colors };
-				delete next[tag];
+				delete next[cleanTag];
 				this.colors = next;
 			} else {
-				this.colors = { ...this.colors, [tag]: prev };
+				this.colors = { ...this.colors, [cleanTag]: previousColor };
 			}
 			throw e;
 		}

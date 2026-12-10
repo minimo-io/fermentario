@@ -5,6 +5,7 @@ import {
 	listTimelinePage,
 	countNotes,
 	countNotesByTag,
+	getDb,
 	setNoteTags,
 	setNoteVideo
 } from '$lib/server/db';
@@ -15,6 +16,37 @@ import { normalizeIcon } from '$lib/note-icon';
 
 const MAX_TAG_FILTER = 60;
 
+type HighlightRow = {
+	id: string;
+	note_id: string;
+	quote: string;
+	prefix: string;
+	suffix: string;
+};
+
+function withHighlights<T extends { id: string }>(notes: T[]) {
+	if (notes.length === 0) return notes;
+	const ids = notes.map((note) => note.id);
+	const rows = getDb()
+		.prepare(
+			`SELECT id, note_id, quote, prefix, suffix
+			 FROM note_highlights
+			 WHERE note_id IN (${ids.map(() => '?').join(',')})
+			 ORDER BY created_at`
+		)
+		.all(...ids) as unknown as HighlightRow[];
+	const grouped = new Map<string, Omit<HighlightRow, 'note_id'>[]>();
+	for (const { note_id, ...highlight } of rows) {
+		const items = grouped.get(note_id) ?? [];
+		items.push(highlight);
+		grouped.set(note_id, items);
+	}
+	return notes.map((note) => {
+		const highlights = grouped.get(note.id);
+		return highlights?.length ? { ...note, highlights } : note;
+	});
+}
+
 function num(value: string | null): number | null {
 	if (value === null || value.trim() === '') return null;
 	const n = Number(value);
@@ -23,6 +55,7 @@ function num(value: string | null): number | null {
 
 export async function GET({ url }) {
 	const limit = num(url.searchParams.get('limit')) ?? 50;
+	const includeHighlights = url.searchParams.get('includeHighlights') === '1';
 	const before = num(url.searchParams.get('before'));
 	const beforeId = url.searchParams.get('before_id');
 	const rawTag = (url.searchParams.get('tag') ?? '').trim().toLowerCase();
@@ -30,19 +63,31 @@ export async function GET({ url }) {
 	const featured = rawFeatured === 'only' || rawFeatured === 'exclude' ? rawFeatured : undefined;
 	const rawPublished = url.searchParams.get('published');
 	const published = rawPublished === 'only' || rawPublished === 'exclude' ? rawPublished : undefined;
+	const rawImportant = url.searchParams.get('important');
+	const important = rawImportant === 'only' || rawImportant === 'exclude' ? rawImportant : undefined;
 
 	if (rawTag) {
 		// A tag page is already filtered: the background embedding pass would
 		// only burn CPU, and every page of the cursor is filtered on the server.
 		const tag = rawTag.slice(0, MAX_TAG_FILTER);
-		const page = listNotesPage({ limit, before, beforeId, tag, featured, published });
-		return json({ ...page, count: countNotesByTag(tag), tag });
+		const page = listNotesPage({ limit, before, beforeId, tag, featured, published, important });
+		return json({
+			...page,
+			notes: includeHighlights ? withHighlights(page.notes) : page.notes,
+			count: countNotesByTag(tag),
+			tag
+		});
 	}
 
 	const page = url.searchParams.get('view') === 'timeline'
-		? listTimelinePage(limit, before, beforeId, published === 'only')
-		: listNotesPage({ limit, before, beforeId, featured, published });
-	return json({ ...page, count: countNotes(), tag: null });
+		? listTimelinePage(limit, before, beforeId, published === 'only', important === 'only')
+		: listNotesPage({ limit, before, beforeId, featured, published, important });
+	return json({
+		...page,
+		notes: includeHighlights ? withHighlights(page.notes) : page.notes,
+		count: countNotes(),
+		tag: null
+	});
 }
 
 export async function POST({ request }) {

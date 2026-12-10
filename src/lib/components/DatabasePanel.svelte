@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import QuoteDebugModal from '$lib/components/QuoteDebugModal.svelte';
+	import {
+		BACKUP_INTERVAL_DAYS,
+		BACKUP_RETENTION_MAX,
+		BACKUP_RETENTION_MIN,
+		DEFAULT_DATABASE_BACKUP_SETTINGS,
+		type DatabaseBackup,
+		type DatabaseBackupSettings
+	} from '$lib/database-backups';
 
 	type Props = { onRestoreStart: (file: File) => void };
 	let { onRestoreStart }: Props = $props();
@@ -14,6 +23,136 @@
 	let exporting = $state(false);
 	let exportErr = $state('');
 	let debugOpen = $state(false);
+	let backupSettings = $state<DatabaseBackupSettings>({ ...DEFAULT_DATABASE_BACKUP_SETTINGS });
+	let savedBackupSettings = $state<DatabaseBackupSettings>({ ...DEFAULT_DATABASE_BACKUP_SETTINGS });
+	let retentionInput = $state(String(DEFAULT_DATABASE_BACKUP_SETTINGS.retentionCount));
+	let backups = $state<DatabaseBackup[]>([]);
+	let lastAutomaticBackupAt = $state(0);
+	let backupsLoading = $state(true);
+	let backupSaving = $state(false);
+	let backupCreating = $state(false);
+	let backupErr = $state('');
+	let backupNotice = $state('');
+	let confirmingRetention = $state(false);
+
+	const retentionValid = $derived(
+		/^\d+$/.test(retentionInput) &&
+			Number(retentionInput) >= BACKUP_RETENTION_MIN &&
+			Number(retentionInput) <= BACKUP_RETENTION_MAX
+	);
+	const backupSettingsChanged = $derived(
+		backupSettings.enabled !== savedBackupSettings.enabled ||
+			backupSettings.intervalDays !== savedBackupSettings.intervalDays ||
+			(Number(retentionInput) || 0) !== savedBackupSettings.retentionCount
+	);
+
+	onMount(() => {
+		void loadBackupState();
+	});
+
+	function applyBackupState(data: {
+		settings?: DatabaseBackupSettings;
+		lastAutomaticBackupAt?: number;
+		backups?: DatabaseBackup[];
+	}) {
+		if (data.settings) {
+			backupSettings = { ...data.settings };
+			savedBackupSettings = { ...data.settings };
+			retentionInput = String(data.settings.retentionCount);
+		}
+		lastAutomaticBackupAt = data.lastAutomaticBackupAt ?? 0;
+		backups = Array.isArray(data.backups) ? data.backups : [];
+	}
+
+	async function loadBackupState() {
+		backupsLoading = true;
+		backupErr = '';
+		try {
+			const res = await fetch('/api/database/backups', { cache: 'no-store' });
+			const data = (await res.json().catch(() => null)) as
+				| { error?: string; settings?: DatabaseBackupSettings; lastAutomaticBackupAt?: number; backups?: DatabaseBackup[] }
+				| null;
+			if (!res.ok || !data) throw new Error(data?.error ?? 'Could not load database backups.');
+			applyBackupState(data);
+		} catch (err) {
+			backupErr = (err as Error)?.message ?? 'Could not load database backups.';
+		} finally {
+			backupsLoading = false;
+		}
+	}
+
+	function settingsFromDraft(): DatabaseBackupSettings {
+		return { ...backupSettings, retentionCount: Number(retentionInput) };
+	}
+
+	async function persistBackupSettings() {
+		if (!retentionValid || backupSaving) return;
+		backupSaving = true;
+		backupErr = '';
+		backupNotice = '';
+		try {
+			const res = await fetch('/api/database/backups', {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(settingsFromDraft())
+			});
+			const data = (await res.json().catch(() => null)) as
+				| { error?: string; settings?: DatabaseBackupSettings; lastAutomaticBackupAt?: number; backups?: DatabaseBackup[] }
+				| null;
+			if (!res.ok || !data) throw new Error(data?.error ?? 'Could not save backup settings.');
+			applyBackupState(data);
+			backupNotice = 'Backup settings saved.';
+		} catch (err) {
+			backupErr = (err as Error)?.message ?? 'Could not save backup settings.';
+		} finally {
+			backupSaving = false;
+			confirmingRetention = false;
+		}
+	}
+
+	function saveBackupSettings() {
+		if (Number(retentionInput) < savedBackupSettings.retentionCount) {
+			confirmingRetention = true;
+			return;
+		}
+		void persistBackupSettings();
+	}
+
+	async function createBackupNow() {
+		if (backupCreating) return;
+		backupCreating = true;
+		backupErr = '';
+		backupNotice = '';
+		try {
+			const res = await fetch('/api/database/backups', { method: 'POST' });
+			const data = (await res.json().catch(() => null)) as
+				| { error?: string; created?: DatabaseBackup; settings?: DatabaseBackupSettings; lastAutomaticBackupAt?: number; backups?: DatabaseBackup[] }
+				| null;
+			if (!res.ok || !data) throw new Error(data?.error ?? 'Could not create a database backup.');
+			applyBackupState(data);
+			backupNotice = 'Backup created.';
+		} catch (err) {
+			backupErr = (err as Error)?.message ?? 'Could not create a database backup.';
+		} finally {
+			backupCreating = false;
+		}
+	}
+
+	function formatBackupDate(at: number): string {
+		return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
+	}
+
+	function formatBackupSize(bytes: number): string {
+		if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	function backupKindLabel(kind: DatabaseBackup['kind']): string {
+		if (kind === 'automatic') return 'Automatic';
+		if (kind === 'manual') return 'Manual';
+		if (kind === 'legacy') return 'Initial import';
+		return 'Migration';
+	}
 
 	/** Download the database without navigating.
 	 *
@@ -104,6 +243,119 @@
 </div>
 
 <div class="mt-4 border-t border-stone-200 dark:border-stone-800 pt-4">
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<p class="text-xs font-medium text-stone-500 dark:text-stone-400">Backups stored on this device</p>
+		<button
+			type="button"
+			class="rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+			onclick={createBackupNow}
+			disabled={backupsLoading || backupCreating}
+		>{backupCreating ? 'Creating…' : 'Back up now'}</button>
+	</div>
+	<p class="mt-1.5 text-[11px] leading-snug text-stone-400 dark:text-stone-500">
+		Backups contain private journal data and are not encrypted. They stay on this device.
+	</p>
+
+	<div class="mt-3 rounded-xl border border-stone-200 dark:border-stone-800 p-3">
+		<label class="flex items-start gap-2 text-xs font-medium text-stone-700 dark:text-stone-300">
+			<input
+				type="checkbox"
+				class="mt-0.5 accent-stone-800 dark:accent-stone-200"
+				checked={backupSettings.enabled}
+				onchange={(event) => (backupSettings = { ...backupSettings, enabled: event.currentTarget.checked })}
+				disabled={backupsLoading || backupSaving}
+			/>
+			<span>Enable automatic backups</span>
+		</label>
+		<div class="mt-3 grid gap-3 sm:grid-cols-2">
+			{#if backupSettings.enabled}
+				<label class="grid gap-1 text-[11px] text-stone-500 dark:text-stone-400">
+					<span>Backup schedule</span>
+					<select
+						class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-700 dark:text-stone-200"
+						value={backupSettings.intervalDays}
+						onchange={(event) => (backupSettings = { ...backupSettings, intervalDays: Number(event.currentTarget.value) as DatabaseBackupSettings['intervalDays'] })}
+						disabled={backupsLoading || backupSaving}
+					>
+						{#each BACKUP_INTERVAL_DAYS as days (days)}
+							<option value={days}>{days === 1 ? 'Daily' : `Every ${days} days`}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+			<label class="grid gap-1 text-[11px] text-stone-500 dark:text-stone-400">
+				<span>Keep backups</span>
+				<div class="flex items-center gap-2">
+					<input
+						type="number"
+						min={BACKUP_RETENTION_MIN}
+						max={BACKUP_RETENTION_MAX}
+						step="1"
+						value={retentionInput}
+						oninput={(event) => (retentionInput = event.currentTarget.value)}
+						class="w-20 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-xs text-stone-700 dark:text-stone-200"
+						aria-label="Number of backups to keep"
+						disabled={backupsLoading || backupSaving}
+					/>
+					<span>files (1–{BACKUP_RETENTION_MAX})</span>
+				</div>
+			</label>
+		</div>
+		<p class="mt-2 text-[11px] leading-snug text-stone-400 dark:text-stone-500">
+			{#if lastAutomaticBackupAt}
+				Last automatic backup: {formatBackupDate(lastAutomaticBackupAt)}.
+			{:else}
+				No automatic backup has run yet.
+			{/if}
+			Oldest files are removed when the limit is reached.
+		</p>
+		<div class="mt-3 flex flex-wrap items-center gap-2">
+			<button
+				type="button"
+				class="rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+				onclick={saveBackupSettings}
+				disabled={backupsLoading || backupSaving || !backupSettingsChanged || !retentionValid}
+			>{backupSaving ? 'Saving…' : 'Save backup settings'}</button>
+			{#if backupsLoading}
+				<span class="text-[11px] text-stone-400 dark:text-stone-500">Loading backups…</span>
+			{/if}
+		</div>
+	</div>
+
+	{#if backupErr}
+		<p class="mt-2 text-[11px] text-rose-600 dark:text-rose-400" role="alert">{backupErr}</p>
+	{:else if backupNotice}
+		<p class="mt-2 text-[11px] text-emerald-700 dark:text-emerald-400" role="status">{backupNotice}</p>
+	{/if}
+
+	<div class="mt-3">
+		<p class="mb-2 text-[11px] font-medium text-stone-500 dark:text-stone-400">Latest backups</p>
+		{#if !backupsLoading && backups.length === 0}
+			<p class="text-[11px] text-stone-400 dark:text-stone-500">No backups stored yet.</p>
+		{:else if backups.length > 0}
+			<ul class="divide-y divide-stone-100 dark:divide-stone-800">
+				{#each backups as backup (backup.name)}
+					<li class="flex min-w-0 items-center justify-between gap-3 py-2">
+						<div class="min-w-0">
+							<p class="truncate text-xs text-stone-700 dark:text-stone-300">
+								{backupKindLabel(backup.kind)} · {formatBackupDate(backup.createdAt)}
+							</p>
+							<p class="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
+								{formatBackupSize(backup.sizeBytes)}
+							</p>
+						</div>
+						<a
+							href="/api/database/backups/{encodeURIComponent(backup.name)}"
+							class="shrink-0 rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-[11px] font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+						>Download</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+</div>
+
+<div class="mt-4 border-t border-stone-200 dark:border-stone-800 pt-4">
 	<p class="text-xs font-medium text-stone-500 dark:text-stone-400">Restore from database</p>
 	<div class="mt-2 flex flex-wrap items-center gap-2">
 		<input
@@ -164,5 +416,17 @@
 		confirmTone="danger"
 		onConfirm={startRestore}
 		onCancel={() => { confirming = false; }}
+	/>
+{/if}
+
+{#if confirmingRetention}
+	<ConfirmDialog
+		title="Delete older backups?"
+		message="Saving this limit will keep only the newest {retentionInput} backup files and permanently delete older files."
+		confirmLabel="Delete older backups"
+		cancelLabel="Cancel"
+		confirmTone="danger"
+		onConfirm={() => { void persistBackupSettings(); }}
+		onCancel={() => { confirmingRetention = false; }}
 	/>
 {/if}

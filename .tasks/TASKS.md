@@ -1,5 +1,7 @@
 # Tasks
 
+- 039 [DONE] Manage journal backups and retention
+- 038 [DONE] Tag metadata and important notes
 - 037 [DONE] Give the Fermentario agent live read-only API tools
 - 036 [DONE] Persist and improve the Fermentario agent chat
 - 035 [DONE] Journal onboarding, per-user databases and migrations

@@ -79,7 +79,7 @@
 	<div>
 		<h3 class="text-sm font-semibold text-stone-800 dark:text-stone-200">Local code agents</h3>
 		<p class="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
-			Choose an agent installed on the computer that runs this server. The chat can read notes, principles and pending tasks through Fermentario’s API. It cannot change your data.
+			Choose an agent installed on the computer that runs this server. The chat gives the agent the same access as your terminal: it can read and change notes, files and code.
 		</p>
 	</div>
 	{#if loading}

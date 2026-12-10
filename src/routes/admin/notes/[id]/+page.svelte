@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import Flag from '@lucide/svelte/icons/flag';
 	import Star from '@lucide/svelte/icons/star';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Minimize from '@lucide/svelte/icons/minimize';
@@ -15,6 +16,8 @@
 	import EntityTitle from '$lib/components/EntityTitle.svelte';
 	import NoteActionsMenu from '$lib/components/NoteActionsMenu.svelte';
 	import DraftPill from '$lib/components/DraftPill.svelte';
+	import Kbd from '$lib/components/Kbd.svelte';
+	import { NOTE_PAGE_KEYS } from '$lib/shortcuts';
 	import { drafts } from '$lib/drafts.svelte';
 	import { contentWidthClass } from '$lib/display';
 	import { sortComments } from '$lib/comments';
@@ -221,6 +224,10 @@
 		await refresh();
 	}
 
+	async function toggleImportantAction(n: Note) {
+		note = await app.notes.onImportantNote(n);
+	}
+
 	async function toggleComments() {
 		menuOpen = false;
 		const res = await loading.track(fetch(`/api/notes/${note.id}`, {
@@ -281,14 +288,24 @@
 		void goto(`/admin/notes/${note.id}/edit`);
 	}
 
+	function backToNotes() {
+		void goto('/admin/notes');
+	}
+
 	/** `E` opens the editor on the note page. Ignore modifiers, text fields
 	 *  and any open dialog so it never steals a keystroke from a form. */
 	function onKeydown(event: KeyboardEvent) {
-		if (event.isComposing) return;
+		if (event.isComposing || event.repeat) return;
 		if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
 		const target = event.target as HTMLElement | null;
 		if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
 		if (document.querySelector('[role="dialog"]')) return;
+		if (event.key.toLowerCase() === NOTE_PAGE_KEYS.back) {
+			event.preventDefault();
+			event.stopPropagation();
+			backToNotes();
+			return;
+		}
 		if (event.key.toLowerCase() === 'f') {
 			event.preventDefault();
 			void toggleFullscreen();
@@ -319,8 +336,8 @@
 	{/if}
 	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[max(1rem,env(safe-area-inset-top))] pb-24'}">
 		{#if !fullscreen}<header class="mb-5">
-			<a href="/admin/notes" class="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200">
-				<ArrowLeft class="h-3.5 w-3.5" /> All notes
+			<a href="/admin/notes" aria-keyshortcuts={NOTE_PAGE_KEYS.back.toUpperCase()} class="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200">
+				<ArrowLeft class="h-3.5 w-3.5" /> All notes<Kbd keys={[NOTE_PAGE_KEYS.back.toUpperCase()]} />
 			</a>
 			<EntityTitle label="Note" id={note.id} />
 			<p class="mt-1 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
@@ -344,13 +361,17 @@
 						onclick={() => void togglePublish()}
 					>Publish</button>
 				{/if}
+				{#if note.important}
+					<span class="inline-flex items-center gap-1 rounded-full bg-red-100 dark:bg-red-900/50 px-1.5 py-px text-[10px] font-medium text-red-700 dark:text-red-300"><Flag class="h-3 w-3" />Important</span>
+				{/if}
 				{#if drafts.has('note', note.id)}<DraftPill syncing={drafts.syncing('note', note.id)} />{/if}
 			</p>
 		</header>{/if}
 
-		<article class="relative rounded-2xl border bg-white/70 dark:bg-stone-900/70 px-4 py-3 {note.featured ? 'border-amber-400' : 'border-stone-200/80 dark:border-stone-800/80'}">
+		<article class="relative rounded-2xl border px-4 py-3 {note.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : note.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}">
 			<div class="flex items-start gap-2">
 				{#if note.featured}<Star class="mt-1 h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
+				{#if note.important}<Flag class="mt-1 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
 				<div class="min-w-0 flex-1">
 					<NoteBody
 						{note}
@@ -449,6 +470,7 @@
 		onEdit={openEdit}
 		onDelete={() => { menuOpen = false; confirming = true; }}
 		onFeature={toggleFeature}
+		onImportant={toggleImportantAction}
 		onPublish={togglePublish}
 		onToggleComments={toggleComments}
 		onToggleMonospace={toggleMonospace}

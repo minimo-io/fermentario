@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { deleteNote, getNote, setNoteTags, setNoteFeatured, setNotePublished, setNoteCommentsEnabled, setNoteVideo, setNoteTitle, setNoteMonospace, setNoteIcon, updateNote } from '$lib/server/db';
+import { deleteNote, getNote, setNoteTags, setNoteFeatured, setNoteImportant, setNotePublished, setNoteCommentsEnabled, setNoteVideo, setNoteTitle, setNoteMonospace, setNoteIcon, updateNote } from '$lib/server/db';
 import { splitHashtags } from '$lib/hashtags';
 import { extractYouTubeId } from '$lib/youtube';
 import { normalizeIcon } from '$lib/note-icon';
@@ -11,7 +11,7 @@ export async function GET({ params }) {
 }
 
 export async function PATCH({ params, request }) {
-	let body: { content?: unknown; title?: unknown; featured?: unknown; published?: unknown; video?: unknown; monospace?: unknown; commentsEnabled?: unknown; icon?: unknown; created_at?: unknown };
+	let body: { content?: unknown; title?: unknown; featured?: unknown; important?: unknown; published?: unknown; video?: unknown; monospace?: unknown; commentsEnabled?: unknown; icon?: unknown; created_at?: unknown };
 	try {
 		body = await request.json();
 	} catch {
@@ -24,10 +24,11 @@ export async function PATCH({ params, request }) {
 		createdAt = Math.min(n, Date.now());
 	}
 	// Flags and the title touch only their own columns.
-	if (typeof body?.content !== 'string' && (typeof body?.featured === 'boolean' || typeof body?.published === 'boolean' || typeof body?.video === 'string' || typeof body?.title === 'string' || typeof body?.monospace === 'boolean' || typeof body?.commentsEnabled === 'boolean' || typeof body?.icon === 'string')) {
+	if (typeof body?.content !== 'string' && (typeof body?.featured === 'boolean' || typeof body?.important === 'boolean' || typeof body?.published === 'boolean' || typeof body?.video === 'string' || typeof body?.title === 'string' || typeof body?.monospace === 'boolean' || typeof body?.commentsEnabled === 'boolean' || typeof body?.icon === 'string')) {
 		let note = getNote(params.id);
 		if (!note) return json({ error: 'not found' }, { status: 404 });
 		if (typeof body.featured === 'boolean') note = setNoteFeatured(params.id, body.featured) ?? note;
+		if (typeof body.important === 'boolean') note = setNoteImportant(params.id, body.important) ?? note;
 		if (typeof body.published === 'boolean') note = setNotePublished(params.id, body.published) ?? note;
 		if (typeof body.commentsEnabled === 'boolean') note = setNoteCommentsEnabled(params.id, body.commentsEnabled) ?? note;
 		if (typeof body.title === 'string') note = setNoteTitle(params.id, body.title) ?? note;

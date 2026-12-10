@@ -34,6 +34,8 @@ export class NotePager {
 	featured: 'only' | 'exclude' | null = null;
 	/** `only` limits the pager to published notes (the admin filter pill). */
 	published: 'only' | null = null;
+	/** `only` limits the pager to important notes (the admin filter pill). */
+	important: 'only' | null = null;
 	/** Identifies the query the loaded list belongs to. A different key
 	 *  reseeds; the same key merges the fresh first page. */
 	private pageKey: string | null = null;
@@ -54,8 +56,9 @@ export class NotePager {
 	/** Apply a route load's first page. The same query updates known notes,
 	 *  adds new ones and keeps the accumulated pages; a different query (the
 	 *  Published filter) reseeds the list and its cursor. */
-	applyPage(page: NotesPage & { publishedOnly?: boolean }, key: string): void {
+	applyPage(page: NotesPage & { publishedOnly?: boolean; importantOnly?: boolean }, key: string): void {
 		this.published = page.publishedOnly ? 'only' : null;
+		this.important = page.importantOnly ? 'only' : null;
 		if (key !== this.pageKey) {
 			this.pageKey = key;
 			this.seed(page);
@@ -65,7 +68,9 @@ export class NotePager {
 		const merged = this.notes.map((n) => incoming.get(n.id) ?? n);
 		const known = new Set(this.notes.map((n) => n.id));
 		for (const n of page.notes) if (!known.has(n.id)) merged.push(n);
-		const visible = this.published === 'only' ? merged.filter((n) => n.published) : merged;
+		const visible = merged.filter(
+			(n) => (!this.published || n.published) && (!this.important || n.important)
+		);
 		visible.sort(
 			(a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1)
 		);
@@ -91,7 +96,7 @@ export class NotePager {
 	}
 
 	private async request(before: NoteCursor | null): Promise<NotesPage> {
-		const q = new URLSearchParams({ limit: String(PAGE_SIZE) });
+		const q = new URLSearchParams({ limit: String(PAGE_SIZE), includeHighlights: '1' });
 		if (before) {
 			q.set('before', String(before.created_at));
 			q.set('before_id', before.id);
@@ -100,6 +105,7 @@ export class NotePager {
 		if (this.timeline) q.set('view', 'timeline');
 		if (this.featured) q.set('featured', this.featured);
 		if (this.published) q.set('published', this.published);
+		if (this.important) q.set('important', this.important);
 		const res = await fetch(`/api/notes?${q.toString()}`);
 		if (!res.ok) throw new Error('Failed to load notes.');
 		return (await res.json()) as NotesPage;

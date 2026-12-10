@@ -23,8 +23,8 @@ export const SCHEMA = `
 		updated_at INTEGER NOT NULL,
 		featured   INTEGER NOT NULL DEFAULT 0,
 		video      TEXT NOT NULL DEFAULT '',
-		published  INTEGER NOT NULL DEFAULT 0,
-		monospace  INTEGER NOT NULL DEFAULT 0
+	published  INTEGER NOT NULL DEFAULT 0,
+	monospace  INTEGER NOT NULL DEFAULT 0
 	);
 
 	CREATE TABLE IF NOT EXISTS note_tags (
@@ -116,6 +116,7 @@ export interface Note {
 	created_at: number;
 	updated_at: number;
 	featured: boolean;
+	important: boolean;
 	video: string;
 	published: boolean;
 	monospace: boolean;
@@ -142,6 +143,7 @@ export interface NoteRow {
 	created_at: number;
 	updated_at: number;
 	featured: number;
+	important: number | null;
 	video: string;
 	published: number;
 	monospace: number;
@@ -491,9 +493,9 @@ export interface TodoDonePage {
 	nextCursor: TodoDoneCursor | null;
 }
 
-/** Outgoing note links use `[[uuid]]`. The label is never stored: it renders
- *  live from the target's current first line, so edits never go stale. */
-const LINK_RE = /\[\[([0-9a-fA-F-]{36})\]\]/g;
+/** Outgoing note links use `[[uuid]]` or `[[uuid#heading-id]]`. The label is
+ *  never stored: it renders live from the target's current first line. */
+const LINK_RE = /\[\[([0-9a-fA-F-]{36})(?:#(?:[\p{L}\p{N}-]|%[0-9a-fA-F]{2})+)?\]\]/gu;
 
 export function noteLinkIds(content: string): string[] {
 	const ids: string[] = [];
@@ -661,6 +663,7 @@ const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef
 	created_at: r.created_at,
 	updated_at: r.updated_at,
 	featured: r.featured === 1,
+	important: (r.important ?? 0) === 1,
 	video: r.video ?? '',
 	published: (r.published ?? 0) === 1,
 	monospace: (r.monospace ?? 0) === 1,
@@ -1001,14 +1004,14 @@ export function createJournal(db: SqlDb) {
 		);
 	}
 
-	/** Newest notes whose `[[id]]` tokens reference this entry — the reverse
+	/** Newest notes whose `[[id]]` or `[[id#heading]]` tokens reference this entry — the reverse
 	 *  of the outgoing links. The uuid carries no LIKE wildcards or escapes,
 	 *  so the pre-filter stays exact; `noteLinkIds` is the real test. */
 	function listNotesLinkingTo(id: string): Note[] {
 		const token = `[[${id}]]`;
 		const rows = db
-			.prepare('SELECT * FROM notes WHERE content LIKE ? ORDER BY created_at DESC, id DESC LIMIT 100')
-			.all(`%${token}%`) as unknown as NoteRow[];
+			.prepare('SELECT * FROM notes WHERE content LIKE ? OR content LIKE ? ORDER BY created_at DESC, id DESC LIMIT 100')
+			.all(`%${token}%`, `%[[${id}#%]]%`) as unknown as NoteRow[];
 		return withTags(rows.filter((r) => noteLinkIds(r.content).includes(id)));
 	}
 
@@ -1536,7 +1539,7 @@ export function createJournal(db: SqlDb) {
 				);
 			}
 		});
-		return { id, title: '', content, rawContent, icon, created_at: now, updated_at: now, featured: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
+		return { id, title: '', content, rawContent, icon, created_at: now, updated_at: now, featured: false, important: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
 	}
 
 	function deleteNote(id: string): boolean {
@@ -1589,6 +1592,13 @@ export function createJournal(db: SqlDb) {
 	 *  and tags are left alone. Returns null when the note does not exist. */
 	function setNoteFeatured(id: string, featured: boolean): Note | null {
 		const done = db.prepare('UPDATE notes SET featured = ? WHERE id = ?').run(featured ? 1 : 0, id).changes > 0;
+		if (!done) return null;
+		return getNote(id);
+	}
+
+	/** Mark or unmark a note as important without changing its date or order. */
+	function setNoteImportant(id: string, important: boolean): Note | null {
+		const done = db.prepare('UPDATE notes SET important = ? WHERE id = ?').run(important ? 1 : 0, id).changes > 0;
 		if (!done) return null;
 		return getNote(id);
 	}
@@ -1693,12 +1703,13 @@ export function createJournal(db: SqlDb) {
 	 *  variant joins note_tags, so every page of a tag view is filtered on the
 	 *  server and the client only ever appends matching notes. */
 	function listNotesPage(
-		opts: { limit?: number; before?: number | null; beforeId?: string | null; tag?: string | null; featured?: 'only' | 'exclude'; published?: 'only' | 'exclude' } = {}
+		opts: { limit?: number; before?: number | null; beforeId?: string | null; tag?: string | null; featured?: 'only' | 'exclude'; published?: 'only' | 'exclude'; important?: 'only' | 'exclude' } = {}
 	): NotePage {
 		const limit = Math.max(1, Math.min(100, Math.trunc(opts.limit ?? 50)));
 		const tag = opts.tag?.trim().toLowerCase() || null;
 		const featuredSql = opts.featured === 'only' ? ' AND n.featured = 1' : opts.featured === 'exclude' ? ' AND n.featured = 0' : '';
 		const publishedSql = opts.published === 'only' ? ' AND n.published = 1' : opts.published === 'exclude' ? ' AND n.published = 0' : '';
+		const importantSql = opts.important === 'only' ? ' AND n.important = 1' : opts.important === 'exclude' ? ' AND n.important = 0' : '';
 		const useCursor =
 			typeof opts.before === 'number' && Number.isFinite(opts.before) && !!opts.beforeId;
 		const cursorSql = useCursor
@@ -1707,11 +1718,11 @@ export function createJournal(db: SqlDb) {
 		const params: SqlValue[] = [];
 		let sql: string;
 		if (tag) {
-			sql = `SELECT n.* FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?${featuredSql}${publishedSql}${cursorSql}
+			sql = `SELECT n.* FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?${featuredSql}${publishedSql}${importantSql}${cursorSql}
 				ORDER BY n.created_at DESC, n.id DESC LIMIT ?`;
 			params.push(tag);
 		} else {
-			sql = `SELECT n.* FROM notes n WHERE 1 = 1${featuredSql}${publishedSql}${cursorSql}
+			sql = `SELECT n.* FROM notes n WHERE 1 = 1${featuredSql}${publishedSql}${importantSql}${cursorSql}
 				ORDER BY n.created_at DESC, n.id DESC LIMIT ?`;
 		}
 		if (useCursor) params.push(opts.before as number, opts.before as number, opts.beforeId as string);
@@ -1729,17 +1740,18 @@ export function createJournal(db: SqlDb) {
 	}
 
 	/** Page the private timeline by entry time, independent of the parent note's age. */
-	function listTimelinePage(limit: number, before: number | null, beforeId: string | null, publishedOnly: boolean) {
+	function listTimelinePage(limit: number, before: number | null, beforeId: string | null, publishedOnly: boolean, importantOnly = false) {
 		const size = Math.max(1, Math.min(100, Math.trunc(limit)));
 		const published = publishedOnly ? 'AND n.published = 1' : '';
+		const important = importantOnly ? 'AND n.important = 1' : '';
 		const cursor = before !== null && beforeId ? 'WHERE (created_at, id) < (?, ?)' : '';
 		const entries = db.prepare(`
 			SELECT * FROM (
 				SELECT n.id, n.created_at, NULL AS note_id, NULL AS content FROM notes n
-				WHERE n.featured = 0 ${published}
+				WHERE n.featured = 0 ${published} ${important}
 				UNION ALL
 				SELECT c.id, c.created_at, c.note_id, c.content FROM note_comments c
-				JOIN notes n ON n.id = c.note_id WHERE 1 = 1 ${published}
+				JOIN notes n ON n.id = c.note_id WHERE 1 = 1 ${published} ${important}
 			) ${cursor} ORDER BY created_at DESC, id DESC LIMIT ?
 		`).all<{ id: string; created_at: number; note_id: string | null; content: string | null }>(
 			...(cursor ? [before, beforeId] : []), size + 1
@@ -5367,13 +5379,41 @@ export function createJournal(db: SqlDb) {
 		return out;
 	}
 
-	function setTagColor(tag: string, color: string): boolean {
+	function getTagMetadata(
+		tag: string
+	): { tag: string; color: string; description: string } | null {
 		const clean = tag.trim().toLowerCase();
-		if (!clean) return false;
+		if (!clean) return null;
+		const row = db
+			.prepare('SELECT color, description FROM tag_colors WHERE tag = ?')
+			.get<{ color: string; description: string }>(clean);
+		return {
+			tag: clean,
+			color: row?.color ?? 'gray',
+			description: row?.description ?? ''
+		};
+	}
+
+	function setTagMetadata(
+		tag: string,
+		updates: { color?: string; description?: string }
+	): { tag: string; color: string; description: string } | null {
+		const clean = tag.trim().toLowerCase();
+		if (!clean) return null;
+		const current = db
+			.prepare('SELECT color, description FROM tag_colors WHERE tag = ?')
+			.get<{ color: string; description: string }>(clean);
+		const color = updates.color ?? current?.color ?? 'gray';
+		const description = updates.description ?? current?.description ?? '';
 		db.prepare(
-			'INSERT INTO tag_colors (tag, color) VALUES (?, ?) ON CONFLICT(tag) DO UPDATE SET color = excluded.color'
-		).run(clean, color);
-		return true;
+			`INSERT INTO tag_colors (tag, color, description) VALUES (?, ?, ?)
+			 ON CONFLICT(tag) DO UPDATE SET color = excluded.color, description = excluded.description`
+		).run(clean, color, description);
+		return { tag: clean, color, description };
+	}
+
+	function setTagColor(tag: string, color: string): boolean {
+		return setTagMetadata(tag, { color }) !== null;
 	}
 
 	/** Case-insensitive substring search for the global palette.
@@ -5835,6 +5875,7 @@ export function createJournal(db: SqlDb) {
 		setNoteTags,
 		removeNoteTag,
 		setNoteFeatured,
+		setNoteImportant,
 		setNotePublished,
 		setNoteCommentsEnabled,
 		setNoteCover,
@@ -5972,6 +6013,8 @@ export function createJournal(db: SqlDb) {
 		listB3Tickers,
 		addB3Ticker,
 		listTagColors,
+		getTagMetadata,
+		setTagMetadata,
 		listTagCounts,
 		listPublicTagCounts,
 		countPublishedNotesByTag,

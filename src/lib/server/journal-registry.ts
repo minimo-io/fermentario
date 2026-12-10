@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createNodeDb } from './node-db';
-import type { SqlDb } from '$lib/platform/sqlite';
+import { createNodeDb } from './node-db.ts';
+import type { SqlDb } from '../platform/sqlite.ts';
 
 /**
  * The journal registry is a tiny SQLite database next to the journals. It holds

@@ -2,12 +2,14 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import TagChip from '$lib/components/TagChip.svelte';
 	import CommentModal from '$lib/components/CommentModal.svelte';
 	import CommentItem from '$lib/components/CommentItem.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import EntityTitle from '$lib/components/EntityTitle.svelte';
+	import TodoItemActionsModal from '$lib/components/TodoItemActionsModal.svelte';
 	import TaskEditModal from '$lib/components/TaskEditModal.svelte';
 	import TaskText from '$lib/components/TaskText.svelte';
 	import DraftPill from '$lib/components/DraftPill.svelte';
@@ -31,6 +33,8 @@
 	let addingComment = $state(false);
 	let editingComment = $state<TaskComment | null>(null);
 	let confirmingDone = $state(false);
+	let confirmingDelete = $state(false);
+	let actionsOpen = $state(false);
 	let editing = $state(false);
 
 	const locale = $derived(lang === 'es' ? 'es-ES' : lang === 'pt' ? 'pt-PT' : 'en-US');
@@ -68,12 +72,12 @@
 		else goto('/admin/todo');
 	}
 
-	async function toggle() {
+	async function updateTask(changes: { done?: boolean; urgent?: boolean; inProgress?: boolean }) {
 		try {
 			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, {
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ done: !item.done })
+				body: JSON.stringify(changes)
 			}));
 			const d = await res.json();
 			if (!res.ok || !d.item) throw new Error(d?.error ?? 'Failed to update task.');
@@ -84,9 +88,33 @@
 		}
 	}
 
+	async function toggle() {
+		await updateTask({ done: !item.done });
+	}
+
+	function toggleUrgent() {
+		void updateTask({ urgent: !item.urgent });
+	}
+
+	function toggleProgress() {
+		void updateTask({ inProgress: !item.inProgress });
+	}
+
 	function requestDone() {
 		if (item.done) void toggle();
 		else confirmingDone = true;
+	}
+
+	async function deleteTask() {
+		try {
+			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, { method: 'DELETE' }));
+			if (!res.ok) throw new Error('Failed to delete task.');
+			drafts.clear('task', item.id);
+			void urgentTasks.load();
+			goBack();
+		} catch (e) {
+			showToast((e as Error)?.message ?? 'Failed to delete task.');
+		}
 	}
 
 	async function addComment(text: string): Promise<boolean> {
@@ -196,6 +224,13 @@
 					aria-haspopup="dialog"
 					onclick={() => (editing = true)}
 				>Edit</button>
+				<button
+					type="button"
+					aria-label="Item actions"
+					aria-haspopup="dialog"
+					class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-400 dark:text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-300"
+					onclick={() => (actionsOpen = true)}
+				><EllipsisVertical class="h-4 w-4" /></button>
 			</div>
 			{#if item.tags.length > 0}
 				<div class="mt-2 flex flex-wrap gap-1">
@@ -242,6 +277,19 @@
 	</div>
 </main>
 
+{#if actionsOpen}
+	<TodoItemActionsModal
+		item={item}
+		mode="detail"
+		onClose={() => (actionsOpen = false)}
+		onToggleUrgent={toggleUrgent}
+		onToggleDone={requestDone}
+		onToggleProgress={toggleProgress}
+		onEdit={() => (editing = true)}
+		onDelete={() => (confirmingDelete = true)}
+	/>
+{/if}
+
 {#if editing}
 	<TaskEditModal
 		{item}
@@ -281,6 +329,18 @@
 		confirmTone="success"
 		onConfirm={() => { confirmingDone = false; void toggle(); }}
 		onCancel={() => (confirmingDone = false)}
+	/>
+{/if}
+
+{#if confirmingDelete}
+	<ConfirmDialog
+		title="Delete this task?"
+		message="{item.content} will be permanently removed. This cannot be undone."
+		confirmLabel="Delete task"
+		cancelLabel="Cancel"
+		confirmTone="danger"
+		onConfirm={() => { confirmingDelete = false; void deleteTask(); }}
+		onCancel={() => (confirmingDelete = false)}
 	/>
 {/if}
 

@@ -1183,6 +1183,25 @@ const screenLock: Migration = {
 	}
 };
 
+/** Descriptions belong to the durable per-tag metadata registry. */
+const tagDescriptions: Migration = {
+	version: 58,
+	name: 'tag-descriptions',
+	up(db) {
+		addColumn(db, 'tag_colors', 'description', "TEXT NOT NULL DEFAULT ''");
+	}
+};
+
+/** Important is a private note flag, separate from featured and published. */
+const noteImportance: Migration = {
+	version: 59,
+	name: 'note-importance',
+	up(db) {
+		addColumn(db, 'notes', 'important', 'INTEGER NOT NULL DEFAULT 0');
+		db.exec('CREATE INDEX IF NOT EXISTS idx_notes_important ON notes (important, created_at DESC, id DESC)');
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1240,7 +1259,9 @@ export const MIGRATIONS: Migration[] = [
 	noteHighlightsAndTelegram,
 	adminMantraNote,
 	urgentTodoItems,
-	screenLock
+	screenLock,
+	tagDescriptions,
+	noteImportance
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

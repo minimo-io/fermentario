@@ -28,12 +28,13 @@ sizing. Consult this before changing any of them.
   `/admin/businesses/trading`); old section URLs `307` to their `/admin`
   twin. `/` is the public homepage: published notes grouped by year then
   month, both toggleable. `/notes/[id]` is the public note view (drafts
-  `404`); private note pages live at `/admin/notes/[id]` and editing uses
-  `/admin/notes/[id]/edit`. Public
-  presentation lives in DB `public_config` and is fetched by the server for
+  `404`); private note pages live at `/admin/notes/[id]`. The view page's `B`
+  shortcut follows its All notes link to `/admin/notes`; the shortcut does not
+  apply on `/admin/notes/[id]/edit`. Public presentation lives in DB
+  `public_config` and is fetched by the server for
   public routes. Private admin presentation (the reminder) lives in DB
   `admin_config`; theme, entries language, selected system voice and column
-  width stay browser-only preferences.
+   width stay browser-only preferences.
   `GET /api/public/config` is safe for anonymous visitors, while
   `PATCH /api/config/public` belongs to the admin API namespace.
   The URL is
@@ -41,8 +42,9 @@ sizing. Consult this before changing any of them.
    pages go back with browser history, falling back to their section root.
    The admin shell (header, Market card, section pills, composer, settings)
    lives in the `admin` layout; route pages only render their section. A
-  single note, task or principle omits that shell and keeps its own back
-  control with the detail content. The EPUB Library is a mini app at
+   single note, task or principle omits that shell and keeps its own back
+   control with the detail content. Heatmaps and Tags are standalone admin
+   pages and omit the shell too. The EPUB Library is a mini app at
   `/tools/library`; `/admin/library` redirects there.
 
 ## Layout
@@ -73,21 +75,32 @@ sizing. Consult this before changing any of them.
   `localStorage` (`ferm:slogan-collapsed`). In Settings → General, configure
   the slogan text and optional Mantra note together under one Save reminder
   button. Group the Mantra and expand controls side by side at the card's
-  top-right as an absolute overlay that does not change text layout; Mantra opens the configured
-  note page, and expand opens the slogan in a large centered modal. Both controls
-  hide with the card when the section is collapsed. The card never appears on
-  public pages or in the bare EPUB reader.
-- **Settings modal**: keep the panel within the dynamic viewport height.
+  top-right as an absolute overlay that does not change text layout. Mantra opens
+  the configured note page, and expand opens the slogan edge-to-edge at dynamic
+  viewport height. Center the content in a wide readable column, use large but
+  restrained serif type, and allow vertical scrolling on short screens. Keep
+  the close button and Escape key. Both controls hide with the card when the
+  section is collapsed. The card never appears on public pages or in the bare
+  EPUB reader.
+ - **Settings modal**: keep the panel within the dynamic viewport height.
   On mobile, the title and horizontally scrollable tab row stay fixed while
   the selected settings panel scrolls vertically inside the dialog. Keep the
   dialog and panel content `min-w-0` so long text cannot widen the viewport.
+  **Database** lists the ten newest local snapshots with type, time, size and
+  download. Manual backup is one action. Scheduled backup is opt-in, daily or
+  weekly, with five retained by default and a limit of 20. Lowering retention
+  uses `ConfirmDialog` before deleting older snapshots. State clearly that
+  backups are local, unencrypted and contain private journal data.
+- **Ask modal**: keep harness and model selectors behind the header settings
+  button. Use the shared disclosure motion: `slide` with `motionMs(180)` and a
+  chevron that rotates over 200 ms with reduced-motion support.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
    `/admin/principles`, `/admin/influences`, `/admin/stocks`,
     `/admin/businesses/*`). Heatmaps, Tags, a single note, task or principle,
     Ask, Diagnostics and Settings pages open without the market rail. Heatmaps
-    also omit the urgent-task strip, global header, slogan and section
-    navigation; their Back link and title start the page.
+    and Tags also omit the urgent-task strip, global header, slogan and section
+    navigation; their own page heading and back link start the page.
  - **Help dialog** (`HelpModal.svelte`, opened from public or admin headers): the slogan
   `Your sovereign life's dashboard` (`src/lib/brand.ts`) and two pill tabs.
   **Shortcuts** holds the 16:9 walkthrough placeholder and the shortcut list
@@ -117,21 +130,28 @@ sizing. Consult this before changing any of them.
   secondary fields collapsed by default so the focused text editor gets the
   available height; expose them under one Details control. The optional icon,
   date and cover in the new-note form follow the same mobile pattern.
-- **Note Markdown**: render note bodies with CommonMark/GFM, including tables,
+ - **Note Markdown**: render note bodies with CommonMark/GFM, including tables,
   task lists, headings, links and code. Keep editors as raw text. Treat
-  `[[uuid]]` as a Markdown inline extension so references remain clickable
-  outside code spans and fences. Disable raw HTML and sanitize rendered output.
+  `[[uuid]]` and `[[uuid#heading-id]]` as Markdown inline extensions so
+  references remain clickable outside code spans and fences. A heading
+  fragment uses the same duplicate-safe slug as the heading's copied link.
+  Give note references a soft blue pill in both inline Markdown and
+  linked-entry rows, distinct from hashtag chips. Disable raw HTML and sanitize
+  rendered output.
    Markdown headings have copy-link controls on hover, keyboard focus and touch.
   Heading links open the single note at the heading; duplicate headings use
-   numeric suffixes. The single-note contents index is nested by heading level,
-   toggles with the shared 180 ms fold motion, and scrolls smoothly without an
+    numeric suffixes. The single-note contents index appears when the note has
+    more than one heading, counting nested headings. It is nested by heading
+    level, toggles with the shared 180 ms fold motion, and scrolls smoothly without an
    initial browser jump; reduced-motion preferences use an immediate scroll.
-   Admin note pages let the reader select text and save a private highlight.
-   Attach selection handlers to the rendered Markdown node and listen for
-   `selectionchange` on `document`, so folded and replaced note nodes keep
-   working. Store its quote and nearby context in the journal so it can be
-   restored across devices; render it with a soft gold fill and gold bottom
-   border.
+    Admin note pages let the reader select text and save a private highlight.
+    Show those saved marks in admin note-list rows as well as on the full page.
+    Attach selection handlers to the rendered Markdown node and listen for
+    `selectionchange` on `document`, so folded and replaced note nodes keep
+    working. Store its quote and nearby context in the journal so it can be
+    restored across devices; render it with a soft gold fill and gold bottom
+    border. Admin list requests opt in to highlight anchors; public note
+    responses do not include them.
 - **Notifications**: Settings → Notifications contains one section per
   notification channel, such as Telegram. The Telegram section stores the bot
   token as a server credential and the chat ID, daily send time and IANA
@@ -149,6 +169,11 @@ sizing. Consult this before changing any of them.
   normal font remains the default. Apply the preference on every note body and
   on public note excerpts; put its control in the note actions menu in the
   notes list and the single-note page, not in note creation or editing.
+- **Important notes**: the private Important switch lives in Note actions. It
+  is separate from Featured and Published, keeps the note's chronological
+  position, and applies a red card highlight in admin note lists and details.
+  The Important filter sits beside Published on the notes page; do not create a
+  separate top section or expose the flag on public pages.
 - **Fixed bottom bars**: To-Do, Principles, Stocks and Nostr use the shared
   `FixedBottomBar`. It publishes its height as `--composer-h` and clears that
   value when it unmounts.
@@ -525,12 +550,12 @@ sizing. Consult this before changing any of them.
    explaining other features, no dead controls. `fullscreenchange` keeps
     the icon in sync. The hidden-chrome eye pill keeps a LIGHT surface
     with a dark icon in both themes: the book paper is always light.
- - **Note fullscreen**: `F` opens a distraction-free note view on admin and
-   public note pages. Request browser fullscreen when supported; keep a
-   full-viewport in-app mode if it is unavailable or denied. Hide navigation,
-   metadata, actions and comments, and keep a visible exit control. `Escape`
-   exits either mode.
-   Highlights are amber marks stored in `book_notes` as CFI ranges +
+  - **Note fullscreen**: `F` opens a distraction-free note view on admin and
+    public note pages. Request browser fullscreen when supported; keep a
+    full-viewport in-app mode if it is unavailable or denied. Hide navigation,
+    metadata, actions and comments, and keep a visible exit control. `Escape`
+    exits either mode.
+    Highlights are amber marks stored in `book_notes` as CFI ranges +
    excerpt + optional note, tappable to jump, listed strictly newest-first
    — no client re-sort, which would fight the drawer's PAGING: the API
    pages by `(created_at, id)` cursor (`?limit=50`), the drawer loads on
@@ -671,10 +696,11 @@ off venue shows a Watch badge and one `Enable` button. The
   group pill share ONE line at every width. The row is a horizontal carousel
   (`overflow-x-auto no-scrollbar snap-x`) and never wraps on desktop; extra
   groups scroll sideways.
-- **Urgent tasks**: mark or clear urgency from a task's actions menu. Open
+ - **Urgent tasks**: mark or clear urgency from a task's actions menu. Open
   urgent tasks get a soft rose highlight and a read-only reminder above every
-  admin page; the reminder disappears when a task is completed. The Mini apps
-  panel lists the same open tasks and links to their normal task pages.
+  admin page; each reminder links to that task's detail page, and it disappears
+  when the task is completed. The Mini apps panel lists the same open tasks and
+  links to their normal task pages.
 - **To-Do routes**: every list is a URL, so the browser Back button and a
   bookmark restore the list you were reading. `/admin/todo/<slug>` is one
   group, `/admin/todo/progress` is the in-progress view, and
@@ -684,6 +710,10 @@ off venue shows a Watch badge and one `Enable` button. The
   change on rename; `progress` and `task` are reserved. A group click,
   the in-progress pill and creating a group are navigations, never local
   view state, and a deleted active group moves to the next list.
+- **Task actions**: use the shared item-actions modal on group lists,
+  in-progress lists and the single-task page. Show **Open details** only on
+  lists, and **Edit** only where the view supports it. Keep urgent, done and
+  in-progress labels state-aware; confirm deletion from the single-task page.
 - **Note comments in the admin timeline**: each comment has its own dated
   preview, a “Note comment” label and a 2 px emerald left border. A comment
   appears at the time it was written, even when its note is old or featured.
@@ -796,20 +826,23 @@ off venue shows a Watch badge and one `Enable` button. The
   exports stay raw. The fold lives in `src/lib/note-fold.svelte.ts`, so the
   public homepage folds exactly like the admin list, with the same storage
    key. Single-note pages show the full body and do not fold.
- - **Note contents index**: single-note pages show an automatic nested index
-   when Markdown headings exist. Use the same duplicate-safe heading ids as
+  - **Note contents index**: single-note pages show an automatic nested index
+    only when the note has more than one Markdown heading, including nested
+    headings. Use the same duplicate-safe heading ids as
    heading links, and scroll to the selected heading smoothly unless the
    reader requests reduced motion. The outer index and nested heading groups
    can collapse independently; remember both the outer state and collapsed
    heading groups per note in localStorage.
-- **Note links**: `[[uuid]]` links to a note or a principle — notes resolve
+- **Note links**: `[[uuid]]` links to a note or a principle; `[[uuid#heading-id]]`
+  links to a Markdown heading in a note. Notes resolve
   first, then principles — and the label always renders live from the
   target's first line, both inline (as a pill) and in the linked-entries pill
   row at the top of the card and the detail page. Typing `[[` in the composer,
   fullscreen editor, note edit dialog or principle add/edit fields opens an
   inline finder over `/api/search` (notes and principles, Enter picks,
   arrows move, Escape closes). A finder pick writes the id into the raw
-  text, so copies and exports carry `[[id]]`. Deleted targets render as
+  text, so copies and exports carry `[[id]]`; add `#heading-id` before the
+  closing brackets to target a section. Deleted targets render as
   muted text, never a dead link. Links are derived from content at read
   time (`linkedNotes` batched in `withTags` and the principle queries); no
   link table, no migration. The target follows the surface: public surfaces
@@ -818,7 +851,8 @@ off venue shows a Watch badge and one `Enable` button. The
   render through a links-only pass, and tapping a card-embedded pill never
   folds the note or opens the edit dialog.
 - **Task links**: task text stays plain (no Markdown) and renders through the
-  same links-only pass as principles — bare URLs and `[[uuid]]` pills, never
+  same links-only pass as principles — bare URLs and `[[uuid]]` or
+  `[[uuid#heading-id]]` pills, never
   headings or tables. `TaskText.svelte` owns that rendering for the list rows,
   the task page, the tag page, the in-progress panel and the Done list. The
   text area is a `role="link"` region that opens the task, except when the
@@ -1041,6 +1075,12 @@ decide, and late content (status chips, test results) gets clipped.
   (`black/60` in dark mode; the restore overlay is darker) and
   `backdrop-blur-md`, the same blur as the loading state; the backdrop click and
   `Escape` close them, except while a long operation runs.
+- **Context action sheets** accept letter shortcuts only while the sheet is
+  open. Put each shortcut in `src/lib/shortcuts.ts`, show its `Kbd` beside the
+  matching action, and ignore modifiers, repeated keys and editable targets.
+  Do not add a window-level listener for a sheet shortcut. The shared handler
+  stops the key before it reaches page shortcuts. The note, To-do, principle
+  and book-highlight sheets use this pattern.
 - **Escape is guaranteed by the root layout, not by focus.** Every dialog keeps
   its `onkeydown` Escape on the dialog root, but a key only reaches that root
   when focus is inside it. `src/routes/+layout.svelte` closes the gap twice: it
@@ -1113,10 +1153,13 @@ decide, and late content (status chips, test results) gets clipped.
   are reserved until those sections have data. `↑/↓` select, `Enter` opens,
   `Escape` and the backdrop close. The input placeholder is plain text; the
   `Kbd` chip sits at the right edge of the field. Before a query is typed, the
-  palette shows featured mini apps as pre-search options, and from 2 typed
-  characters it filters apps by label and description above the note results,
-  and matches tag names anywhere in the tag above those results, in the same
-  ↑/↓ and `Enter` order. Featured note results carry a gold star. Typing `#` switches the palette to a
+   palette shows featured mini apps as pre-search options, and from 2 typed
+   characters it filters apps by label and description above the note results,
+   and matches tag names anywhere in the tag above those results, in the same
+   ↑/↓ and `Enter` order. Opening a note remembers its ID for that normalized
+   query; the browser keeps at most 64 query-to-note preferences, with no note
+   text or search memory in SQLite. A remembered note ranks first on the next
+   matching search. Featured note results carry a gold star. Typing `#` switches the palette to a
   Tags list from the cached `/api/tag-cloud` response: `#` alone lists every
   tag by use, each further character filters by tag prefix, and `Enter` opens
   `/admin/tags/<tag>`. Tag mode shows no note or mini-app results. Commands have
@@ -1139,8 +1182,11 @@ decide, and late content (status chips, test results) gets clipped.
   reader (`/admin/book/*`) is the only exception. Tools live at `/tools/<id>`,
   outside `/admin`, so a later non-admin viewer can open them. The public
   homepage lists the same tools in a `Tools` collapsible section at the bottom,
-  with each app's one-line description. Apps are ordered by usage; the last
-  opened app shows a `Latest used` pill and a running app shows a `Running`
+  with each app's one-line description. **Ask** is always the first row and uses
+  the inverted primary surface (`bg-stone-900` in light mode, `bg-stone-800` in
+  dark mode) to mark it as the main mini app. The other apps are ordered by
+  usage; the last opened app shows a `Latest used` pill and a running app shows
+  a `Running`
   badge. Usage is stored in local storage. Row titles stay on one line, and
   status pills never shrink or break: keep them in their own wrapping group so
   two pills move to a second line together instead of squeezing the title.
@@ -1148,9 +1194,16 @@ decide, and late content (status chips, test results) gets clipped.
   `Kbd` chip in the modal and in the search palette; `Mod` renders as ⌘ or Ctrl.
    **New note** is the shared full-screen note editor. **Library**
    (`/tools/library`) lists EPUBs and opens the existing full-screen reader.
-    **Ask Fermentario** opens a full-height conversation modal. It shows
-    connection state, an empty state with example questions, a scrollable turn
-    history, live progress, answer updates and inline errors. The composer
+     **Ask** opens a full-height conversation modal. It shows
+     a harness selector and that harness's model selector, populated from the
+     installed supported CLIs and each CLI's model catalog. Only installed
+     harnesses appear; model overrides persist separately per harness, and
+     `Use harness default` clears the override. It also shows an empty state
+     with example questions, a scrollable turn
+    history, live progress, answer updates and inline errors. Answers render as
+    Markdown (lists, tables, code blocks, links) with raw HTML disabled; user
+    messages stay plain text. Every prompt asks for a concise answer. The
+    composer
     stays at the bottom; Enter sends and Shift+Enter inserts a line break. The
     transcript is saved in browser storage under the active journal id, not in
     journal data. Closing the modal only minimizes it: a running answer keeps
@@ -1159,15 +1212,16 @@ decide, and late content (status chips, test results) gets clipped.
     a stop button that cancels the request without discarding the transcript. A
     **New conversation** button in the header asks for confirmation, aborts a
     running answer, discards the saved transcript and deletes the old CLI
-    session on the server. The chat selects only the relevant notes, principles or tasks,
-    then compacts the API snapshot to a fixed limit. Each provider resumes its
-    native saved CLI session, which manages long-context compaction. Show safe
-    progress only; never reveal private chain-of-thought. Settings → Agents
-    detects local CLIs on the server, selects one active agent, and reports the
-    Fermentario API skill version. Install and update are explicit actions;
-    checksums protect locally edited skill files from automatic replacement.
-    Agent execution runs outside the project directory; Codex uses its
-    read-only sandbox. The `/api/agents` request and SSE contract is in
+    session on the server. The chat gives the agent the same access as OpenCode
+    in a terminal: it reads journal data through live API tools, and it can
+    change notes and code, run commands and edit files in the project. Each
+    provider resumes its native saved CLI session, which manages long-context
+    compaction. Show safe progress only; never reveal private chain-of-thought.
+     Settings → Agents detects local CLIs on the server, also lets the user
+     select the active harness, and reports the Fermentario API skill version.
+     Install and update are
+    explicit actions; checksums protect locally edited skill files from
+    automatic replacement. The `/api/agents` request and SSE contract is in
     `docs/AGENT_CHAT.md`.
   **Password vault** opens read-only KDBX files stored on the server under the
   currently loaded journal directory. The PWA caches the app shell and a
@@ -1281,7 +1335,8 @@ decide, and late content (status chips, test results) gets clipped.
 - The heatmap packs the year backwards, seven per column from 31 December, so
   the newest days sit at the top left and any slack is at the bottom right.
 - The heatmap has three tabs. **Notes & tasks** keeps the amber
-  note-intensity grid and the Done tasks list. **Investments** has its own
+  note-intensity grid: denser days use more opaque amber over the neutral cell,
+  and lighter days use less. The Done tasks list sits below it. **Investments** has its own
   grid and trade history. **Nostr** shows the two-color heatmap (published
   notes in amber, replies in blue) that also sits at the top of the Nostr
   section. One square cannot carry note, buy and sell intensities at once,
@@ -1331,6 +1386,9 @@ decide, and late content (status chips, test results) gets clipped.
   breakdown and adds pills for All, Featured, Notes, Time, To-Do and
   Principles. Both use the shared tag palette and carry exact counts, and the
   pills never change size, so frequency changes order, not visual weight.
+  The admin tag detail action modal saves a palette color and an optional
+  500-character description together; the description appears on the admin
+  detail page and does not change the public tag page.
 - **The public tag map sits at the bottom of the homepage**, after Tools, in
   the same `CollapsibleSection` (`ferm:pub-tags`) as the other sections. It
   lists only tags on published notes (`listPublicTagCounts`), links to

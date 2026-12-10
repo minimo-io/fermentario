@@ -12,10 +12,11 @@
  * the app, and updates `registry.db` afterwards. It refuses a journal written
  * by a newer app version.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import { createNodeDb } from '../src/lib/server/node-db.ts';
+import { createDatabaseBackup } from '../src/lib/server/journal-backups.ts';
 import {
 	LATEST_SCHEMA_VERSION,
 	SchemaTooNewError,
@@ -26,17 +27,11 @@ import type { SqlDb } from '../src/lib/platform/sqlite.ts';
 
 const DATA_DIR = resolve(process.env['FERMENTARIO_DATA_DIR'] ?? './data');
 const REGISTRY = resolve(DATA_DIR, 'registry.db');
-const BACKUP_LIMIT = 5;
-
 interface JournalRow {
 	id: string;
 	name: string;
 	path: string;
 	schema_version: number;
-}
-
-function sqlString(value: string): string {
-	return `'${value.replace(/'/g, "''")}'`;
 }
 
 function resolveJournalPath(relativePath: string): string {
@@ -47,26 +42,9 @@ function resolveJournalPath(relativePath: string): string {
 	return abs;
 }
 
-function pruneBackups(journalId: string): void {
-	const dir = resolve(DATA_DIR, 'backups', journalId);
-	if (!existsSync(dir)) return;
-	const files = readdirSync(dir)
-		.filter((name) => name.endsWith('.db'))
-		.sort()
-		.reverse();
-	for (const old of files.slice(BACKUP_LIMIT)) rmSync(resolve(dir, old), { force: true });
-}
-
 function backupBeforeMigrate(db: SqlDb, journalId: string, from: number, to: number): void {
-	const dir = resolve(DATA_DIR, 'backups', journalId);
-	mkdirSync(dir, { recursive: true });
-	const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-	const path = resolve(dir, `${stamp}-pre-v${from}-to-v${to}.db`);
-	for (const suffix of ['', '-wal', '-shm', '-journal']) {
-		rmSync(`${path}${suffix}`, { force: true });
-	}
-	db.exec(`VACUUM INTO ${sqlString(path)}`);
-	pruneBackups(journalId);
+	const backup = createDatabaseBackup(journalId, db, 'migration', `pre-v${from}-to-v${to}`);
+	const path = resolve(DATA_DIR, 'backups', journalId, backup.name);
 	console.log(`  backup: ${path}`);
 }
 

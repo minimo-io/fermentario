@@ -10,6 +10,12 @@
 	import { commandCodeMatches, filterCommands, type CommandDef } from '$lib/commands';
 	import { showToast } from '$lib/toast.svelte';
 	import { SEARCH_GROUPS, searchHref, type SearchHit, type SearchKind } from '$lib/search';
+	import {
+		parseSearchMemory,
+		prioritizeRememberedNote,
+		rememberSearchHit,
+		type SearchMemoryEntry
+	} from '$lib/search-memory';
 	import { loadTagChoices } from '$lib/tag-suggest';
 	import type { TagCount } from '$lib/tag-cloud';
 	import { isAppleDevice } from '$lib/platform';
@@ -41,10 +47,12 @@
 		day: 'numeric',
 		year: 'numeric'
 	});
+	const SEARCH_MEMORY_KEY = 'fermentario.search-memory.v1';
 
 	let apple = $state(false);
 	let query = $state('');
 	let results = $state<SearchHit[]>([]);
+	let searchMemory = $state<SearchMemoryEntry[]>([]);
 	let loading = $state(false);
 	let error = $state('');
 	let selected = $state(0);
@@ -57,6 +65,11 @@
 
 	onMount(() => {
 		apple = isAppleDevice();
+		try {
+			searchMemory = parseSearchMemory(localStorage.getItem(SEARCH_MEMORY_KEY));
+		} catch {
+			searchMemory = [];
+		}
 	});
 
 	// A route change (browser Back, a link outside the palette) must not leave
@@ -229,7 +242,11 @@
 				if (!res.ok) throw new Error(`search ${res.status}`);
 				const data = (await res.json()) as { hits?: SearchHit[] };
 				if (ctrl.signal.aborted) return;
-				results = Array.isArray(data.hits) ? data.hits : [];
+				results = prioritizeRememberedNote(
+					Array.isArray(data.hits) ? data.hits : [],
+					q,
+					searchMemory
+				);
 				selected = 0;
 			} catch {
 				if (ctrl.signal.aborted) return;
@@ -295,6 +312,14 @@
 	function openHit(hit: SearchHit) {
 		const href = searchHref(hit);
 		if (!href) return;
+		if (hit.kind === 'note') {
+			searchMemory = rememberSearchHit(searchMemory, trimmedQuery, hit.id);
+			try {
+				localStorage.setItem(SEARCH_MEMORY_KEY, JSON.stringify(searchMemory));
+			} catch {
+				// Search still works when browser storage is unavailable.
+			}
+		}
 		close();
 		void goto(href);
 	}
@@ -305,6 +330,7 @@
 	}
 
 	async function runCommand(command: CommandDef) {
+		if (command.disabled?.()) return;
 		// Close the palette first and let its focus restore finish. The command
 		// may open a dialog that needs the focus itself.
 		close();
@@ -408,10 +434,12 @@
 
 {#snippet commandRow(command: CommandDef, index: number)}
 	{@const Icon = command.icon}
+	{@const off = command.disabled?.() ?? false}
 	<button
 		type="button"
 		data-index={index}
-		class="flex w-full items-center gap-3 px-3 py-2 text-left {index === selected
+		disabled={off}
+		class="flex w-full items-center gap-3 px-3 py-2 text-left disabled:opacity-50 {index === selected
 			? 'bg-stone-100 dark:bg-stone-800'
 			: ''}"
 		onclick={() => void runCommand(command)}

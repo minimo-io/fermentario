@@ -12,6 +12,7 @@
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Star from '@lucide/svelte/icons/star';
+	import Flag from '@lucide/svelte/icons/flag';
 	import type { Note } from '$lib/types';
 	import type { TimelineComment } from '$lib/note-pager.svelte';
 	import { goto } from '$app/navigation';
@@ -32,6 +33,7 @@
 		comments?: TimelineComment[];
 		onDelete: (id: string) => void;
 		onFeature: (note: Note) => void;
+		onImportant: (note: Note) => Promise<unknown> | void;
 		onPublish: (note: Note) => void;
 		onToggleComments: (note: Note) => Promise<void>;
 		onToggleMonospace: (note: Note) => Promise<void>;
@@ -46,6 +48,7 @@
 		comments = [],
 		onDelete,
 		onFeature,
+		onImportant,
 		onPublish,
 		onToggleComments,
 		onToggleMonospace,
@@ -218,11 +221,12 @@
 						</a>
 					{:else}
 					<div
-						class="rounded-2xl border bg-white/70 dark:bg-stone-900/70 px-4 py-3 {n.pending ? 'opacity-60' : ''} {n.featured ? 'border-amber-400' : 'border-stone-200/80 dark:border-stone-800/80'}"
+						class="rounded-2xl border px-4 py-3 {n.pending ? 'opacity-60' : ''} {n.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : n.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}"
 						aria-busy={n.pending ? 'true' : undefined}
 					>
 						<div class="flex min-h-7 items-center gap-2 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
 							{#if n.featured}<Star class="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
+							{#if n.important}<Flag class="h-3 w-3 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
 							{#if n.pending}
 								<span>{n.hour}</span>
 								<LoaderCircle class="ml-auto h-4 w-4 animate-spin" aria-label="Saving" />
@@ -230,6 +234,9 @@
 								<a href={`/admin/notes/${n.id}`} class="-mx-1 shrink-0 rounded px-1 py-0.5 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300 focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800 focus-visible:text-stone-600 dark:focus-visible:text-stone-300 focus-visible:outline-none" aria-label={`Open note from ${n.hour}`}>{n.hour}</a>
 								{#if n.published}
 									<span class="shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-1.5 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-300" title="Published on the homepage">Public</span>
+								{/if}
+								{#if n.important}
+									<span class="shrink-0 rounded-full bg-red-100 dark:bg-red-900/50 px-1.5 py-px text-[10px] font-medium text-red-700 dark:text-red-300">Important</span>
 								{/if}
 								{#if n.commentsEnabled === false}
 									<span class="shrink-0 rounded-full bg-stone-100 dark:bg-stone-800 px-1.5 py-px text-[10px] font-medium text-stone-500 dark:text-stone-400" title="Comments are closed on this note">Comments off</span>
@@ -296,6 +303,7 @@
 		onEdit={(n) => { menuNote = null; void goto(`/admin/notes/${n.id}/edit`); }}
 		onDelete={(n) => { menuNote = null; confirmNote = n; }}
 		onFeature={(n) => { menuNote = null; onFeature(n); }}
+		onImportant={onImportant}
 		onPublish={(n) => { menuNote = null; onPublish(n); }}
 		onToggleComments={onToggleComments}
 		onToggleMonospace={onToggleMonospace}

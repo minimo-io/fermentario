@@ -44,14 +44,12 @@ class ScreenLock {
 		}
 	}
 
-	/** Ask the server first: locking without a password would hide the app
-	 *  behind a screen nobody can unlock. */
+	/** Lock now. The password is optional: without one, the lock screen opens
+	 *  with a click. Ask the server first, so the lock screen knows whether to
+	 *  ask for a password. */
 	async lock(): Promise<{ ok: boolean; error?: string }> {
 		const status = await this.status();
 		if (!status) return { ok: false, error: 'The server did not answer. The screen is not locked.' };
-		if (!status.configured) {
-			return { ok: false, error: 'Set a screen password in Settings → Security first.' };
-		}
 		vault.lock();
 		this.error = '';
 		this.setLocked(true);

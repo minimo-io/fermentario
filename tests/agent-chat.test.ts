@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	compactAgentHistory,
 	createCodexEventParser,
+	isLegacyOpenCodeAgentError,
 	parseCodexEvent,
 	parseOpenCodeEvent
 } from '../src/lib/agent-chat.ts';
@@ -18,6 +19,13 @@ test('keeps only a bounded recent history when starting a new CLI session', () =
 	assert.match(history.at(-1)?.content ?? '', /^19:/);
 });
 
+test('recognizes only the removed Fermentario OpenCode agent error', () => {
+	assert.equal(isLegacyOpenCodeAgentError('Agent not found: fermentario'), true);
+	assert.equal(isLegacyOpenCodeAgentError('Agent "fermentario" not found'), true);
+	assert.equal(isLegacyOpenCodeAgentError('Agent not found: build'), false);
+	assert.equal(isLegacyOpenCodeAgentError('The model is not found.'), false);
+});
+
 test('streams OpenCode user-facing text but never reasoning text', () => {
 	const answer = parseOpenCodeEvent(JSON.stringify({
 		type: 'text',
@@ -31,6 +39,21 @@ test('streams OpenCode user-facing text but never reasoning text', () => {
 		part: { type: 'reasoning', text: 'Private reasoning' }
 	}));
 	assert.equal(reasoning.text, undefined);
+});
+
+test('surfaces provider errors from CLI events instead of dropping them', () => {
+	const openCode = parseOpenCodeEvent(JSON.stringify({
+		type: 'error',
+		error: { type: 'provider.free-limit', message: 'Free usage limit reached.' }
+	}));
+	assert.equal(openCode.error, 'Free usage limit reached.');
+	const codex = parseCodexEvent(JSON.stringify({ type: 'error', message: 'Model quota exceeded.' }));
+	assert.equal(codex.error, 'Model quota exceeded.');
+	const answer = parseOpenCodeEvent(JSON.stringify({
+		type: 'text',
+		part: { type: 'text', text: 'Visible answer' }
+	}));
+	assert.equal(answer.error, undefined);
 });
 
 test('reads Codex session and assistant-message events, not reasoning items', () => {

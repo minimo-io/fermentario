@@ -16,5 +16,8 @@ export async function GET({ url }) {
 	const beforeId = url.searchParams.get('before_id');
 	const tag = (url.searchParams.get('tag') ?? '').trim().toLowerCase().slice(0, 60) || null;
 	const page = listNotesPage({ limit, before, beforeId, tag, published: 'only' });
-	return json(page);
+	return json({
+		...page,
+		notes: page.notes.map(({ important: _private, ...note }) => note)
+	});
 }

@@ -106,12 +106,14 @@ function saveConfig(p: Partial<LangConfig>) {
 	// svelte-ignore state_referenced_locally
 	let adminConfig = $state<AdminConfig>(data.adminConfig);
 
-	/** Detail pages keep their own back control and content, but do not need
-	 *  the admin shell above them. EPUB readers also use the full viewport. */
+	/** Standalone pages keep their own controls and content, without the admin
+	 *  shell. EPUB readers also use the full viewport. */
 	const heatmapPage = $derived(/^\/admin\/heatmap\/?$/.test(page.url.pathname));
+	const tagsPage = $derived(/^\/admin\/tags(?:\/[^/]+)?\/?$/.test(page.url.pathname));
 	const barePage = $derived(
 		page.url.pathname.startsWith('/admin/book/') ||
 			heatmapPage ||
+			tagsPage ||
 			/^\/admin\/(?:notes|principles)\/[^/]+(?:\/edit)?\/?$/.test(page.url.pathname) ||
 			/^\/admin\/todo\/task\/[^/]+\/?$/.test(page.url.pathname)
 	);
@@ -295,9 +297,13 @@ function saveConfig(p: Partial<LangConfig>) {
 	// tracking it would make this effect re-run itself forever.
 	$effect(() => {
 		if (page.route.id !== '/admin/notes') return;
-		const loaded = page.data as unknown as NotesPage & { publishedOnly?: boolean };
+		const loaded = page.data as unknown as NotesPage & { publishedOnly?: boolean; importantOnly?: boolean };
 		if (!Array.isArray(loaded.notes)) return;
-		untrack(() => pager.applyPage(loaded, loaded.publishedOnly ? 'published' : 'all'));
+		const key = [
+			loaded.publishedOnly ? 'published' : '',
+			loaded.importantOnly ? 'important' : ''
+		].filter(Boolean).join(':') || 'all';
+		untrack(() => pager.applyPage(loaded, key));
 	});
 
 	$effect(() => {
@@ -373,7 +379,7 @@ function saveConfig(p: Partial<LangConfig>) {
 
 	async function loadFeatured() {
 		try {
-			const d = await (await loading.track(fetch('/api/notes?limit=100&featured=only'))).json();
+			const d = await (await loading.track(fetch('/api/notes?limit=100&featured=only&includeHighlights=1'))).json();
 			featured = Array.isArray(d.notes) ? d.notes : [];
 		} catch {
 			showToast('Failed to load featured notes.');
@@ -424,6 +430,27 @@ function saveConfig(p: Partial<LangConfig>) {
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update note.');
 		}
+	}
+
+	async function handleImportant(n: Note): Promise<Note> {
+		const res = await loading.track(fetch(`/api/notes/${n.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ important: !n.important })
+		}));
+		const d = await res.json();
+		if (!res.ok) throw new Error(d?.error ?? 'Failed to update note.');
+		const saved = d.note as Note;
+		if (page.url.searchParams.get('important') === 'only' && !saved.important) {
+			pager.remove(saved.id);
+			pager.comments = pager.comments.filter((comment) => comment.note_id !== saved.id);
+		} else {
+			pager.patch(saved);
+		}
+		featured = featured.map((item) => item.id === saved.id ? saved : item);
+		showToast(saved.important ? 'Note marked important.' : 'Importance removed.', 'success');
+		void invalidate('app:notes');
+		return saved;
 	}
 
 	async function handleToggleComments(n: Note) {
@@ -766,6 +793,7 @@ function saveConfig(p: Partial<LangConfig>) {
 			onEditNote: handleEdit,
 			onToggleMonospace: handleToggleMonospace,
 			onFeatureNote: handleFeature,
+			onImportantNote: handleImportant,
 			onPublishNote: handlePublish,
 			onToggleComments: handleToggleComments,
 			onCoverNote: handleCover,
@@ -794,7 +822,7 @@ function saveConfig(p: Partial<LangConfig>) {
 </svelte:head>
 
 <main class="min-h-dvh">
-{#if urgentTasks.items.length > 0 && !heatmapPage}
+{#if urgentTasks.items.length > 0 && !heatmapPage && !tagsPage}
 	<section
 		class="mx-auto mb-3 {contentClass} px-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6"
 		aria-label="Urgent tasks"
@@ -803,7 +831,12 @@ function saveConfig(p: Partial<LangConfig>) {
 			<p class="mb-1 text-[11px] font-bold uppercase tracking-widest text-rose-700 dark:text-rose-300">Urgent</p>
 			<ul class="space-y-1">
 				{#each urgentTasks.items as item (item.id)}
-					<li class="text-sm font-medium leading-snug">{item.content}</li>
+					<li>
+						<a
+							href={`/admin/todo/task/${encodeURIComponent(item.id)}`}
+							class="-mx-2 block rounded-lg px-2 py-1 text-sm font-medium leading-snug hover:bg-rose-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:hover:bg-rose-950/60"
+						>{item.content}</a>
+					</li>
 				{/each}
 			</ul>
 		</div>
@@ -886,31 +919,30 @@ function saveConfig(p: Partial<LangConfig>) {
 		{/if}
 		{#if showSloganModal && adminConfig.motto}
 			<div
-				class="fixed inset-0 z-[70] grid place-items-center bg-stone-950/70 p-4 backdrop-blur-sm"
+				class="fixed inset-0 z-[70] overflow-y-auto bg-amber-50 dark:bg-amber-950"
 				role="dialog"
 				aria-modal="true"
 				aria-label="Slogan"
 				tabindex="-1"
-				onclick={(event) => { if (event.target === event.currentTarget) showSloganModal = false; }}
 				onkeydown={(event) => { if (event.key === 'Escape') showSloganModal = false; }}
 				transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 			>
-				<section class="relative max-h-[85vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-amber-300/70 bg-amber-50 px-8 py-16 shadow-2xl dark:border-amber-900 dark:bg-amber-950 sm:px-16 sm:py-24" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-					<div class="absolute right-4 top-4 flex items-center gap-2">
+				<section class="relative flex min-h-dvh w-full flex-col bg-amber-50 px-6 pb-16 pt-24 dark:bg-amber-950 sm:px-12 sm:pb-20 sm:pt-28" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
+					<div class="absolute right-4 top-4 flex items-center gap-2 sm:right-8 sm:top-8">
 						{#if adminConfig.mantraNoteId}
 							<a
 								href={`/admin/notes/${adminConfig.mantraNoteId}`}
-								class="inline-flex items-center rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-300"
+								class="inline-flex items-center rounded-full border border-amber-300/70 bg-amber-100/70 px-3 py-1.5 text-xs font-medium tracking-wide text-amber-950 hover:bg-amber-200/80 dark:border-amber-800 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900"
 							>Mantra</a>
 						{/if}
 						<button
 							type="button"
-							class="grid h-10 w-10 place-items-center rounded-full text-amber-900 hover:bg-amber-100 dark:text-amber-100 dark:hover:bg-amber-900/60"
+							class="grid h-11 w-11 place-items-center rounded-full text-amber-900/70 hover:bg-amber-100 hover:text-amber-950 dark:text-amber-100/70 dark:hover:bg-amber-900/60 dark:hover:text-amber-50"
 							aria-label="Close full-screen slogan"
 							onclick={() => (showSloganModal = false)}
 						><X class="h-5 w-5" /></button>
 					</div>
-					<div class="slogan-content whitespace-pre-line break-words text-center text-2xl font-medium leading-relaxed text-amber-950 dark:text-amber-100 sm:text-4xl">{@html renderMotto(adminConfig.motto, adminConfig.links)}</div>
+					<div class="slogan-content my-auto mx-auto w-full max-w-5xl whitespace-pre-line break-words text-center font-serif text-[clamp(1.5rem,2.5vw,2.5rem)] font-normal leading-[1.5] tracking-[0.01em] text-amber-950 dark:text-amber-100">{@html renderMotto(adminConfig.motto, adminConfig.links)}</div>
 				</section>
 			</div>
 		{/if}

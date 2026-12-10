@@ -51,8 +51,8 @@ function writeUsage(value: Record<string, Usage>) {
 export const MINI_APPS: MiniAppDef[] = [
 	{
 		id: 'agent-chat',
-		label: 'Ask Fermentario',
-		description: 'Ask your configured agent about notes, principles and tasks.',
+		label: 'Ask',
+		description: 'Ask your agent. It can read and change notes, files and code.',
 		kind: 'modal',
 		adminOnly: true,
 		icon: MessageCircle
@@ -133,6 +133,9 @@ class MiniAppsStore {
 		const usage = this.usage;
 		return MINI_APPS.filter((app) => includeAdminOnly || !app.adminOnly)
 			.sort((a, b) => {
+			// Ask is the main entry point: it stays first, whatever the usage.
+			if (a.id === 'agent-chat') return -1;
+			if (b.id === 'agent-chat') return 1;
 			if (a.id === 'new-note') return -1;
 			if (b.id === 'new-note') return 1;
 			const au = usage[a.id];

@@ -7,7 +7,9 @@ exposes `catalog` and `api_get`; every data call reaches the active journal's
 allowlisted HTTP `GET` routes through a short-lived, journal-bound capability.
 It does not read SQLite files or expose write, credential, security, binary,
 or external quote-refresh routes. The capability expires when the CLI answer
-ends, is cancelled, exceeds two minutes, or makes 100 requests.
+ends, is cancelled, exceeds two minutes, or makes 100 requests. The agent itself
+runs with terminal access; journal writes use the normal HTTP API with `curl`,
+not this server.
 
 ## `node scripts/test-vault.mjs` — vault browser smoke test
 
@@ -51,6 +53,16 @@ Rules that keep it a real gate:
   `/relay`, so the Nostr checks never reach a public relay.
 - Runtime values — fresh UUIDs, fresh timestamps, the temp path — are masked once at serialization time.
 - A changed set of check names is a failure. The golden is not silently rewritten.
+
+## Note text highlights
+
+- Admin `GET /api/notes` list requests can pass `includeHighlights=1`. Notes
+  with saved private text selections then include a `highlights` array of
+  `{ id, quote, prefix, suffix }` anchors, used to render the gold marks in
+  timeline and tag-list rows. Notes without saved selections omit the field.
+- Public note endpoints do not return highlight anchors. The per-note
+  `GET /api/notes/{id}/highlights` route remains the source for full-page
+  highlight actions.
 
 ## `pnpm start` — production server
 `node scripts/start.mjs`
@@ -116,12 +128,37 @@ filters, `ids`, `authors`, `kinds`, `since`, `until`, `limit`, `#tags`),
 
 Reads `data/registry.db` and applies pending migrations to every registered
 journal. Run it before starting a new production build after a schema change.
-Each journal gets a backup under `data/backups/<id>/`, the five newest are
-kept, and `journals.schema_version` is updated. A journal newer than the app
-fails the command instead of being opened.
+Each journal gets a backup under `data/backups/<id>/`; the configured retention
+count applies (five by default), and `journals.schema_version` is updated. A
+journal newer than the app fails the command instead of being opened.
 
 Development does not need this command: opening a journal runs the same
 migrations automatically.
+
+## Local database backups
+
+The Database settings panel uses these routes:
+
+- `GET /api/database/backups` returns `{ settings, lastAutomaticBackupAt,
+  backups }`. It lists at most ten backup metadata entries; it never returns
+  journal content or filesystem paths.
+- `PATCH /api/database/backups` accepts the complete settings object
+  `{ enabled, intervalDays, retentionCount }`. `enabled` must be boolean,
+  `intervalDays` must be `1` or `7`, and `retentionCount` must be an integer
+  from 1 to 20. The default is automatic backups off, daily cadence and five
+  retained files. Saving a lower retention prunes older backups immediately.
+  Invalid settings return 400; no active journal returns 409.
+- `POST /api/database/backups` creates a manual SQLite snapshot and returns
+  201 with the new metadata and current list.
+- `GET /api/database/backups/{name}` downloads a backup from the active
+  journal only. Unknown names return 404; no active journal returns 409.
+
+Automatic backups run in the server process, create an initial snapshot when
+enabled, then follow the saved cadence. The successful run time and settings
+live in the separate registry, not in exported/restored journal data. Retention
+applies to manual, automatic, legacy-import and migration backups. The backup
+directory uses mode 0700 and its files use mode 0600. These local SQLite
+snapshots are not encrypted and may contain credentials and signing keys.
 
 ## `pnpm run test:onboarding` — welcome, create, restore gate
 `node scripts/onboarding-smoke.mjs`

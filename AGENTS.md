@@ -36,6 +36,9 @@
   long-lived dev server with a finite tool timeout. Do not stop or restart the
   user's dev server unless the task requires it; if you stop it for a required
   migration, restart it detached and verify the port is listening.
+- When the user asks for the URL of the dev server, give the Tailscale IP URL
+  `http://100.77.206.41:4173`. Never give `localhost`, and never give the
+  MagicDNS name (`*.tail33eb5e.ts.net`): Vite blocks that host.
 - When the scope above requires the full suite, all four gates must pass **in this order**: `pnpm run check` (0 errors, 0 warnings), `pnpm run build` (clean, and `build/index.js` actually exists), `pnpm test` (the web smoke test against `tests/baseline/web.json`), and `GET /` returning 200.
 - `pnpm test` tests whatever is in `build/`, so it must run after `pnpm run build`. Testing a stale build records the old behaviour instead of the current one — that mistake put a 404 for `/diagnostics` into the golden.
 - `pnpm test` is the "the web app still works exactly as before" gate. It boots the production build against a frozen synthetic fixture in a temp directory, so it never touches `data/fermentario.db`. Run it after changes to `src/routes/api` and `src/lib/server`, or when the user asks. To record an intended behaviour change, run `pnpm run test:web:update` and read the diff.

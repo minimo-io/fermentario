@@ -3,6 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import CollapsibleSection from '$lib/components/CollapsibleSection.svelte';
 	import Star from '@lucide/svelte/icons/star';
+	import Flag from '@lucide/svelte/icons/flag';
 	import { getContext } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,6 +21,7 @@
 			nextCursor: NoteCursor | null;
 			tag: string | null;
 			publishedOnly: boolean;
+			importantOnly: boolean;
 		};
 	};
 	let { data }: Props = $props();
@@ -36,6 +38,13 @@
 		else next.searchParams.set('published', 'only');
 		void goto(next, { replaceState: true, noScroll: true, keepFocus: true });
 	}
+
+	function toggleImportant() {
+		const next = new URL(page.url);
+		if (data.importantOnly) next.searchParams.delete('important');
+		else next.searchParams.set('important', 'only');
+		void goto(next, { replaceState: true, noScroll: true, keepFocus: true });
+	}
 </script>
 
 {#if n.featured.length > 0}
@@ -48,6 +57,7 @@
 				notes={n.featured}
 				onDelete={n.onDeleteNote}
 				onFeature={n.onFeatureNote}
+				onImportant={n.onImportantNote}
 				onPublish={n.onPublishNote}
 				onToggleComments={n.onToggleComments}
 				onToggleMonospace={n.onToggleMonospace}
@@ -63,7 +73,7 @@
 
 <section>
 	<div class="mb-2 flex items-center justify-between gap-2 px-1">
-		<span class="flex items-center gap-2">
+		<span class="flex flex-wrap items-center gap-2">
 			<span class="text-[11px] tabular-nums text-stone-400 dark:text-stone-500">{n.notes.length} notes loaded</span>
 			<button
 				type="button"
@@ -77,6 +87,18 @@
 				{#if data.publishedOnly}<Check class="h-3 w-3" />{/if}
 				Published
 			</button>
+			<button
+				type="button"
+				class="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors {data.importantOnly
+					? 'border-red-600 bg-red-600 text-white shadow-sm hover:bg-red-700 dark:border-red-500 dark:bg-red-500 dark:text-red-950 dark:hover:bg-red-400'
+					: 'border-red-300 bg-white text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-stone-900 dark:text-red-300 dark:hover:bg-red-950/40'}"
+				aria-pressed={data.importantOnly}
+				title={data.importantOnly ? 'Showing important notes only — click to show all' : 'Show important notes only'}
+				onclick={toggleImportant}
+			>
+				<Flag class="h-3 w-3" />
+				Important
+			</button>
 		</span>
 	</div>
 	<Timeline
@@ -84,6 +106,7 @@
 		comments={n.comments}
 		onDelete={n.onDeleteNote}
 		onFeature={n.onFeatureNote}
+		onImportant={n.onImportantNote}
 		onPublish={n.onPublishNote}
 		onToggleComments={n.onToggleComments}
 		onToggleMonospace={n.onToggleMonospace}

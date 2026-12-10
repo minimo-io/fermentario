@@ -19,12 +19,13 @@
 	import FixedBottomBar from '$lib/components/FixedBottomBar.svelte';
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
-import X from '@lucide/svelte/icons/x';
-import Siren from '@lucide/svelte/icons/siren';
-import { fileToPhotoUrl } from '$lib/stock-photo';
-import { loading } from '$lib/loading.svelte';
-import { tagColors } from '$lib/tag-colors.svelte';
-import { urgentTasks } from '$lib/urgent-tasks.svelte';
+	import X from '@lucide/svelte/icons/x';
+	import { fileToPhotoUrl } from '$lib/stock-photo';
+	import { loading } from '$lib/loading.svelte';
+	import { tagColors } from '$lib/tag-colors.svelte';
+	import { urgentTasks } from '$lib/urgent-tasks.svelte';
+	import { ACTION_MENU_KEYS, runActionMenuShortcut } from '$lib/shortcuts';
+	import TodoItemActionsModal from '$lib/components/TodoItemActionsModal.svelte';
 
 	type Props = {
 		onError: (msg: string) => void;
@@ -97,6 +98,16 @@ import { urgentTasks } from '$lib/urgent-tasks.svelte';
 		newItem = '';
 		newItemVideo = '';
 		addingItem = true;
+	}
+
+	function handleGroupMenuKeydown(event: KeyboardEvent, group: TodoGroup) {
+		if (event.key === 'Escape') {
+			menuGroup = null;
+			return;
+		}
+		runActionMenuShortcut(event, [
+			{ key: ACTION_MENU_KEYS.todoGroup.rename, run: () => { menuGroup = null; renaming = group.id; renameText = group.name; } }
+		]);
 	}
 
 	async function openCommentModal(item: TodoItem | TodoProgressItem) {
@@ -964,103 +975,31 @@ import { urgentTasks } from '$lib/urgent-tasks.svelte';
 
 {#if menuProgressItem}
 	{@const pm = menuProgressItem}
-	<div
-		class="fixed inset-0 z-50 grid place-items-end bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4 sm:place-items-center"
-		role="dialog"
-		aria-modal="true"
-		aria-label="Item actions"
-		tabindex="-1"
-		onclick={(e) => { if (e.target === e.currentTarget) menuProgressItem = null; }}
-		onkeydown={(e) => { if (e.key === 'Escape') menuProgressItem = null; }}
-		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
-	>
-		<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-2 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-			<div class="px-3.5 pb-2 pt-3">
-				<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Item actions</h2>
-				<p class="mt-0.5 line-clamp-2 text-xs text-stone-500 dark:text-stone-400">{pm.content}</p>
-			</div>
-			<div class="flex flex-col">
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void goto(`/admin/todo/task/${item.id}`); }}
-				>Open details</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void toggleUrgent(item); }}
-				><Siren class="h-4 w-4" />{pm.urgent ? 'Remove urgent' : 'Mark urgent'}</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) requestDone(item); }}
-				>{pm.done ? 'Mark not done' : 'Mark done'}</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void progressProgressViewItem(item); }}
-				>{pm.inProgress ? 'Mark as not in progress' : 'Mark in progress'}</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-					onclick={() => { const item = menuProgressItem; menuProgressItem = null; if (item) void deleteProgressViewItem(item); }}
-				>Delete</button>
-			</div>
-		</div>
-	</div>
+	<TodoItemActionsModal
+		item={pm}
+		mode="progress"
+		onClose={() => (menuProgressItem = null)}
+		onOpenDetails={() => void goto(`/admin/todo/task/${pm.id}`)}
+		onToggleUrgent={() => void toggleUrgent(pm)}
+		onToggleDone={() => requestDone(pm)}
+		onToggleProgress={() => void progressProgressViewItem(pm)}
+		onDelete={() => void deleteProgressViewItem(pm)}
+	/>
 {/if}
 
 {#if menuItem}
 	{@const m = menuItem}
-	<div
-		class="fixed inset-0 z-50 grid place-items-end bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4 sm:place-items-center"
-		role="dialog"
-		aria-modal="true"
-		aria-label="Item actions"
-		tabindex="-1"
-		onclick={(e) => { if (e.target === e.currentTarget) menuItem = null; }}
-		onkeydown={(e) => { if (e.key === 'Escape') menuItem = null; }}
-		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
-	>
-		<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-2 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-			<div class="px-3.5 pb-2 pt-3">
-				<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Item actions</h2>
-				<p class="mt-0.5 line-clamp-2 text-xs text-stone-500 dark:text-stone-400">{m.content}</p>
-			</div>
-			<div class="flex flex-col">
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) void goto(`/admin/todo/task/${item.id}`); }}
-				>Open details</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) void toggleUrgent(item); }}
-				><Siren class="h-4 w-4" />{m.urgent ? 'Remove urgent' : 'Mark urgent'}</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) requestDone(item); }}
-				>{m.done ? 'Mark not done' : 'Mark done'}</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) void progressItem(item); }}
-				>{m.inProgress ? 'Mark as not in progress' : 'Mark in progress'}</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) openEdit(item); }}
-				>Edit</button>
-				<button
-					type="button"
-					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-					onclick={() => { const item = menuItem; menuItem = null; if (item) confirmingItem = item; }}
-				>Delete</button>
-			</div>
-		</div>
-	</div>
+	<TodoItemActionsModal
+		item={m}
+		mode="item"
+		onClose={() => (menuItem = null)}
+		onOpenDetails={() => void goto(`/admin/todo/task/${m.id}`)}
+		onToggleUrgent={() => void toggleUrgent(m)}
+		onToggleDone={() => requestDone(m)}
+		onToggleProgress={() => void progressItem(m)}
+		onEdit={() => openEdit(m)}
+		onDelete={() => (confirmingItem = m)}
+	/>
 {/if}
 
 {#if menuGroup}
@@ -1072,7 +1011,7 @@ import { urgentTasks } from '$lib/urgent-tasks.svelte';
 		aria-label="Group actions"
 		tabindex="-1"
 		onclick={(e) => { if (e.target === e.currentTarget) menuGroup = null; }}
-		onkeydown={(e) => { if (e.key === 'Escape') menuGroup = null; }}
+		onkeydown={(e) => handleGroupMenuKeydown(e, g)}
 		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 	>
 		<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-2 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
@@ -1085,7 +1024,7 @@ import { urgentTasks } from '$lib/urgent-tasks.svelte';
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
 					onclick={() => { const grp = menuGroup; menuGroup = null; if (grp) { renaming = grp.id; renameText = grp.name; } }}
-				>Rename</button>
+				>Rename<Kbd keys={[ACTION_MENU_KEYS.todoGroup.rename.toUpperCase()]} /></button>
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"

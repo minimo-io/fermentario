@@ -67,13 +67,18 @@
 				{#each apps as app (app.id)}
 					{@const Icon = app.icon}
 					{@const running = isRunning(app.id)}
+					{@const primary = app.id === 'agent-chat'}
 					<li>
 						<button
 							type="button"
-							class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+							class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left {primary
+								? 'bg-stone-900 text-white shadow-sm hover:bg-stone-800 dark:bg-stone-800 dark:text-white dark:hover:bg-stone-700'
+								: 'hover:bg-stone-100 dark:hover:bg-stone-800'}"
 							onclick={() => openMiniApp(app)}
 						>
-							<span class="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200">
+							<span class="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl {primary
+								? 'bg-white/15 text-white'
+								: 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-200'}">
 								<Icon class="h-4.5 w-4.5" />
 								{#if running}
 									<span class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-stone-900" aria-label="Running"></span>
@@ -81,7 +86,9 @@
 							</span>
 							<span class="min-w-0 flex-1">
 								<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-									<span class="whitespace-nowrap text-sm font-medium text-stone-900 dark:text-stone-100">{app.label}</span>
+									<span class="whitespace-nowrap text-sm font-medium {primary
+										? 'text-white'
+										: 'text-stone-900 dark:text-stone-100'}">{app.label}</span>
 									<span class="flex flex-wrap items-center gap-1">
 										{#if app.id === 'new-note' && newNote.hasDraft}
 											<span class="shrink-0 whitespace-nowrap rounded-full bg-lime-100 px-2 py-0.5 text-[10px] font-medium text-lime-800 dark:bg-lime-950/50 dark:text-lime-300">Draft</span>
@@ -99,7 +106,9 @@
 										{/if}
 									</span>
 								</span>
-								<span class="mt-0.5 block text-[12px] text-stone-500 dark:text-stone-400">{app.description}</span>
+								<span class="mt-0.5 block text-[12px] {primary
+									? 'text-stone-300'
+									: 'text-stone-500 dark:text-stone-400'}">{app.description}</span>
 							</span>
 							{#if app.shortcut}
 								<span class="shrink-0 self-center"><Kbd keys={shortcutKeys(app.shortcut, apple)} /></span>

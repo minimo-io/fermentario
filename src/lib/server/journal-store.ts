@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { resolve, sep } from 'node:path';
 import { createJournal } from '$lib/platform/journal';
@@ -27,6 +27,13 @@ import {
 	type JournalRecord
 } from './journal-registry';
 import { emitJournalChange } from './journal-events';
+import { automaticBackupIsDue } from '$lib/database-backups';
+import {
+	createDatabaseBackup,
+	getDatabaseBackupSettings,
+	getLastAutomaticBackupAt,
+	setLastAutomaticBackupAt
+} from './journal-backups';
 
 /**
  * Lazy owner of the active journal.
@@ -101,12 +108,16 @@ const BACKUPS_DIR = resolve(DATA_DIR, 'backups');
 const LEGACY_IMPORT_KEY = 'legacy_import_done';
 const LEGACY_ERROR_KEY = 'legacy_import_error';
 const JOURNAL_ERROR_KEY = 'journal_error';
-const BACKUP_LIMIT = 5;
+const BACKUP_CHECK_MS = 60_000;
+const BACKUP_RETRY_MS = 5 * 60_000;
 
 let initialized = false;
 let initError: Error | null = null;
 let active: JournalHandle | null = null;
 let onboardingBusy = false;
+let backupInterval: ReturnType<typeof setInterval> | null = null;
+let backupKick: ReturnType<typeof setTimeout> | null = null;
+const backupRetryAfter = new Map<string, number>();
 
 function errorMessage(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
@@ -149,18 +160,6 @@ function verifyDatabase(path: string, label: string): void {
 	}
 }
 
-function pruneBackups(journalId: string): void {
-	const dir = resolve(BACKUPS_DIR, journalId);
-	if (!existsSync(dir)) return;
-	const files = readdirSync(dir)
-		.filter((name) => name.endsWith('.db'))
-		.sort()
-		.reverse();
-	for (const old of files.slice(BACKUP_LIMIT)) {
-		rmSync(resolve(dir, old), { force: true });
-	}
-}
-
 /** Consistent backup through SQLite itself, so WAL pages are included. */
 function backupBeforeMigrate(
 	db: SqlDb,
@@ -168,14 +167,13 @@ function backupBeforeMigrate(
 	fromVersion: number,
 	toVersion: number
 ): string {
-	const dir = resolve(BACKUPS_DIR, journalId);
-	mkdirSync(dir, { recursive: true });
-	const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-	const path = resolve(dir, `${stamp}-pre-v${fromVersion}-to-v${toVersion}.db`);
-	removeSqliteFiles(path);
-	db.exec(`VACUUM INTO ${sqlString(path)}`);
-	pruneBackups(journalId);
-	return path;
+	const backup = createDatabaseBackup(
+		journalId,
+		db,
+		'migration',
+		`pre-v${fromVersion}-to-v${toVersion}`
+	);
+	return resolve(BACKUPS_DIR, journalId, backup.name);
 }
 
 function handleFrom(
@@ -193,6 +191,62 @@ function handleFrom(
 		journal,
 		schemaVersion: version
 	};
+}
+
+function checkAutomaticBackup(): void {
+	const handle = active;
+	if (!handle || onboardingBusy) return;
+	const settings = getDatabaseBackupSettings(handle.id);
+	if (!settings.enabled) return;
+
+	const now = Date.now();
+	const retryAt = backupRetryAfter.get(handle.id) ?? 0;
+	if (now < retryAt) return;
+	const lastBackup = getLastAutomaticBackupAt(handle.id);
+	if (!automaticBackupIsDue(lastBackup, now, settings.intervalDays)) return;
+
+	try {
+		createDatabaseBackup(handle.id, handle.db, 'automatic');
+		setLastAutomaticBackupAt(handle.id);
+		backupRetryAfter.delete(handle.id);
+	} catch (err) {
+		backupRetryAfter.set(handle.id, Date.now() + BACKUP_RETRY_MS);
+		console.error('Automatic journal backup failed:', errorMessage(err));
+	}
+}
+
+function queueAutomaticBackupCheck(delayMs = 1000): void {
+	if (backupKick) clearTimeout(backupKick);
+	backupKick = setTimeout(() => {
+		backupKick = null;
+		checkAutomaticBackup();
+	}, delayMs);
+	backupKick.unref?.();
+}
+
+function startAutomaticBackupScheduler(delayMs = 1000): void {
+	const handle = active;
+	if (!handle || !getDatabaseBackupSettings(handle.id).enabled) {
+		stopAutomaticBackupScheduler();
+		return;
+	}
+	if (!backupInterval) {
+		backupInterval = setInterval(checkAutomaticBackup, BACKUP_CHECK_MS);
+		backupInterval.unref?.();
+	}
+	queueAutomaticBackupCheck(delayMs);
+}
+
+function stopAutomaticBackupScheduler(): void {
+	if (backupInterval) clearInterval(backupInterval);
+	if (backupKick) clearTimeout(backupKick);
+	backupInterval = null;
+	backupKick = null;
+}
+
+/** Wake the server scheduler after the user enables or changes its settings. */
+export function wakeAutomaticBackupScheduler(): void {
+	startAutomaticBackupScheduler(0);
 }
 
 function openRecord(record: JournalRecord): JournalHandle {
@@ -255,7 +309,9 @@ function setActiveHandle(next: JournalHandle | null): void {
 		setMeta(JOURNAL_ERROR_KEY, '');
 		setMeta(LEGACY_ERROR_KEY, '');
 		emitJournalChange(next.id);
+		startAutomaticBackupScheduler();
 	} else {
+		stopAutomaticBackupScheduler();
 		clearActiveJournal();
 		emitJournalChange(null);
 	}
@@ -298,7 +354,6 @@ function importLegacyJournal(): void {
 	const absPath = resolveJournalPath(relPath);
 	const targetDir = resolve(DATA_DIR, `journals/${id}`);
 	const tempPath = `${absPath}.tmp`;
-	const backupPath = resolve(BACKUPS_DIR, id, 'pre-migration-v0.db');
 	let source: SqlDb | null = null;
 	let temp: SqlDb | null = null;
 
@@ -312,8 +367,6 @@ function importLegacyJournal(): void {
 			state: 'migrating'
 		});
 		mkdirSync(targetDir, { recursive: true });
-		mkdirSync(resolve(BACKUPS_DIR, id), { recursive: true });
-		removeSqliteFiles(backupPath);
 		removeSqliteFiles(tempPath);
 
 		source = createNodeDb(LEGACY_DB);
@@ -327,7 +380,7 @@ function importLegacyJournal(): void {
 		} catch {
 			// A busy checkpoint is not fatal for VACUUM INTO.
 		}
-		source.exec(`VACUUM INTO ${sqlString(backupPath)}`);
+		createDatabaseBackup(id, source, 'legacy', 'pre-migration-v0');
 		source.exec(`VACUUM INTO ${sqlString(tempPath)}`);
 		source.close();
 		source = null;
@@ -436,6 +489,8 @@ export function endOnboarding(): void {
 }
 
 export function resetJournalStore(): void {
+	stopAutomaticBackupScheduler();
+	backupRetryAfter.clear();
 	if (active) {
 		try {
 			active.db.close();
@@ -627,3 +682,7 @@ export function getJournalFileName(): string | null {
 }
 
 export { LATEST_SCHEMA_VERSION, SchemaTooNewError, getSchemaVersion };
+
+if (import.meta.hot) {
+	import.meta.hot.dispose(stopAutomaticBackupScheduler);
+}

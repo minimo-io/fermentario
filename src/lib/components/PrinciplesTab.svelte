@@ -55,6 +55,7 @@
 	import { fade, fly, slide } from 'svelte/transition';
 	import { BACKDROP_MS, PANEL_MS, PANEL_Y, motionMs } from '$lib/motion';
 	import { loading } from '$lib/loading.svelte';
+	import { ACTION_MENU_KEYS, runActionMenuShortcut } from '$lib/shortcuts';
 
 	type Props = { onError: (msg: string) => void; widthClass?: string; lang?: string };
 	let { onError, widthClass = 'max-w-2xl', lang = 'en' }: Props = $props();
@@ -247,6 +248,17 @@
 					: '';
 		editFull = false;
 		editSavedChanged = opened.savedChanged;
+	}
+
+	function handlePrincipleMenuKeydown(event: KeyboardEvent, principle: Principle) {
+		if (event.key === 'Escape') {
+			menuPrinciple = null;
+			return;
+		}
+		runActionMenuShortcut(event, [
+			{ key: ACTION_MENU_KEYS.principle.open, run: () => { menuPrinciple = null; void goto(`/admin/principles/${principle.id}`); } },
+			{ key: ACTION_MENU_KEYS.principle.edit, run: () => { menuPrinciple = null; openEdit(principle); } }
+		]);
 	}
 
 	function persistEdit(p: Principle) {
@@ -670,7 +682,7 @@
 		aria-label="Principle actions"
 		tabindex="-1"
 		onclick={(e) => { if (e.target === e.currentTarget) menuPrinciple = null; }}
-		onkeydown={(e) => { if (e.key === 'Escape') menuPrinciple = null; }}
+		onkeydown={(e) => handlePrincipleMenuKeydown(e, mp)}
 		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 	>
 		<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-2 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
@@ -683,12 +695,12 @@
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
 					onclick={(e) => { const q = menuPrinciple; menuPrinciple = null; if (q) void goto(`/admin/principles/${q.id}`); }}
-				>Open</button>
+				>Open<Kbd keys={[ACTION_MENU_KEYS.principle.open.toUpperCase()]} /></button>
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
 					onclick={() => { const q = menuPrinciple; menuPrinciple = null; if (q) openEdit(q); }}
-				>Edit</button>
+				>Edit<Kbd keys={[ACTION_MENU_KEYS.principle.edit.toUpperCase()]} /></button>
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"

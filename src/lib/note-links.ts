@@ -8,8 +8,15 @@ import type { LinkRef } from '$lib/platform/journal';
 export { noteLinkIds, noteLabel };
 export type { LinkRef };
 
-const RENDER_RE = /\[\[([0-9a-fA-F-]{36})\]\]/g;
-const NOTE_LINK_RE = /^\[\[([0-9a-fA-F-]{36})\]\]/;
+const HEADING_FRAGMENT = '((?:[\\p{L}\\p{N}-]|%[0-9a-fA-F]{2})+)';
+const RENDER_RE = new RegExp(
+	`\\[\\[([0-9a-fA-F-]{36})(?:#${HEADING_FRAGMENT})?\\]\\]`,
+	'gu'
+);
+const NOTE_LINK_RE = new RegExp(
+	`^\\[\\[([0-9a-fA-F-]{36})(?:#${HEADING_FRAGMENT})?\\]\\]`,
+	'u'
+);
 
 type MarkdownEnvironment = {
 	links: Record<string, LinkRef>;
@@ -50,7 +57,7 @@ markdown.inline.ruler.before('link', 'note_link', (state: StateInline, silent: b
 	if (!match) return false;
 	if (!silent) {
 		const token = state.push('note_link', '', 0);
-		token.meta = { id: match[1] };
+		token.meta = { id: match[1], headingId: decodeHeadingFragment(match[2]) };
 	}
 	state.pos += match[0].length;
 	return true;
@@ -59,13 +66,15 @@ markdown.inline.ruler.before('link', 'note_link', (state: StateInline, silent: b
 markdown.renderer.rules.note_link = (tokens, index, _options, env) => {
 	const token = tokens[index]!;
 	const id = String(token.meta?.id ?? '');
+	const headingId = String(token.meta?.headingId ?? '');
 	const context = env as MarkdownEnvironment;
 	const target = context.links[id];
 	if (!target) {
 		return `<span class="missing-note-link" title="Linked entry not found">⧉ ${esc(id.slice(0, 8))}…</span>`;
 	}
-	const href = linkHref(id, target.kind, { publicUi: context.publicUi });
-	return `<a href="${escAttr(href)}" class="wiki-link">${esc(target.label)}</a>`;
+	const href = linkHref(id, target.kind, { publicUi: context.publicUi, headingId });
+	const title = headingId ? `${target.label} · ${headingId}` : target.label;
+	return `<a href="${escAttr(href)}" class="wiki-link" title="${escAttr(title)}">${esc(target.label)}</a>`;
 };
 
 function esc(s: string): string {
@@ -76,6 +85,16 @@ function escAttr(s: string): string {
 	return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function decodeHeadingFragment(fragment: string | undefined): string {
+	if (!fragment) return '';
+	try {
+		const decoded = decodeURIComponent(fragment);
+		return /^[\p{L}\p{N}-]+$/u.test(decoded) ? decoded : '';
+	} catch {
+		return '';
+	}
+}
+
 /** Where a linked entry opens. Public surfaces must stay public, so a note
  *  link there points at `/notes/<id>`; principles have no public page.
  *  All note surfaces render through one body component, so the target is
@@ -83,18 +102,19 @@ function escAttr(s: string): string {
 export function linkHref(
 	id: string,
 	kind: LinkRef['kind'],
-	opts: { publicUi?: boolean } = {}
+	opts: { publicUi?: boolean; headingId?: string } = {}
 ): string {
 	if (kind === 'principle') return `/admin/principles/${id}`;
-	return opts.publicUi ? `/notes/${id}` : `/admin/notes/${id}`;
+	const path = opts.publicUi ? `/notes/${id}` : `/admin/notes/${id}`;
+	return opts.headingId ? `${path}#${encodeURIComponent(opts.headingId)}` : path;
 }
 
 /** Inline link pill, shared by rendered note text and the header row. */
 export const LINK_PILL_CLASS =
-	'inline-flex max-w-full items-center rounded-full bg-stone-200 dark:bg-stone-700 px-2 py-px text-xs font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-300 dark:hover:bg-stone-600';
+	'note-reference-pill inline-flex max-w-full items-center rounded-full px-2 py-px text-xs font-medium';
 
-/** Turn escaped HTML with `[[id]]` markers into pills. `labels` maps id to
- *  the target's live label and kind; ids without a label (deleted target)
+/** Turn escaped HTML with `[[id]]` or `[[id#heading-id]]` markers into pills.
+ *  `labels` maps id to the target's live label and kind; ids without a label (deleted target)
  *  render as muted text instead of a link. */
 export function renderNoteLinks(
 	html: string,
@@ -103,12 +123,15 @@ export function renderNoteLinks(
 ): string {
 	const get = (id: string): LinkRef | undefined =>
 		labels instanceof Map ? labels.get(id) : labels[id];
-	return html.replace(RENDER_RE, (_m, id: string) => {
+	return html.replace(RENDER_RE, (_m, id: string, rawHeadingId?: string) => {
 		const target = get(id);
 		if (target === undefined) {
 			return `<span class="text-stone-400 dark:text-stone-500" title="Linked entry not found">⧉ ${esc(id.slice(0, 8))}…</span>`;
 		}
-		return `<a href="${linkHref(id, target.kind, opts)}" class="${LINK_PILL_CLASS}">${esc(target.label)}</a>`;
+		const headingId = decodeHeadingFragment(rawHeadingId);
+		const href = linkHref(id, target.kind, { ...opts, headingId });
+		const title = headingId ? `${target.label} · ${headingId}` : target.label;
+		return `<a href="${escAttr(href)}" class="${LINK_PILL_CLASS}" title="${escAttr(title)}">${esc(target.label)}</a>`;
 	});
 }
 

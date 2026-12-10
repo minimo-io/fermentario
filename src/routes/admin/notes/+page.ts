@@ -11,12 +11,15 @@ type TimelineComment = Pick<NoteComment, 'id' | 'created_at' | 'note_id' | 'cont
 export const load: PageLoad = async ({ fetch, url, depends }) => {
 	depends('app:notes');
 	const publishedOnly = url.searchParams.get('published') === 'only';
+	const importantOnly = url.searchParams.get('important') === 'only';
 	const q = new URLSearchParams({
 		limit: String(PAGE_SIZE),
 		view: 'timeline',
-		featured: 'exclude'
+		featured: 'exclude',
+		includeHighlights: '1'
 	});
 	if (publishedOnly) q.set('published', 'only');
+	if (importantOnly) q.set('important', 'only');
 	const res = await fetch(`/api/notes?${q.toString()}`);
 	if (!res.ok) {
 		return {
@@ -26,7 +29,8 @@ export const load: PageLoad = async ({ fetch, url, depends }) => {
 			hasMore: false,
 			nextCursor: null,
 			tag: null,
-			publishedOnly
+			publishedOnly,
+			importantOnly
 		};
 	}
 	const d = await res.json();
@@ -37,6 +41,7 @@ export const load: PageLoad = async ({ fetch, url, depends }) => {
 		hasMore: !!d.hasMore,
 		nextCursor: d.nextCursor ?? null,
 		tag: null,
-		publishedOnly
+		publishedOnly,
+		importantOnly
 	};
 };

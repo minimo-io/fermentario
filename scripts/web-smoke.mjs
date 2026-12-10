@@ -183,8 +183,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 57) {
-		console.error('The legacy import did not register an active v57 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 59) {
+		console.error('The legacy import did not register an active v59 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -277,6 +277,129 @@ async function detailPage(name, path, backLabel) {
 	);
 }
 
+// Database backups are local snapshots. Exercise listing, downloading, the
+// opt-in scheduler and bounded retention against this disposable fixture.
+const backupSummary = (body) => ({
+	settings: body.settings,
+	lastAutomaticBackupAt: body.lastAutomaticBackupAt > 0,
+	backups: body.backups.map((backup) => ({
+		kind: backup.kind,
+		hasBytes: backup.sizeBytes > 0
+	}))
+});
+const initialBackupState = await api('GET /api/database/backups', '/api/database/backups');
+must(
+	'GET /api/database/backups',
+	initialBackupState,
+	(r) =>
+		r.status === 200 &&
+		r.body.settings?.enabled === false &&
+		r.body.settings?.retentionCount === 5 &&
+		r.body.backups?.length === 1 &&
+		r.body.backups[0].kind === 'legacy' &&
+		!('path' in r.body.backups[0]),
+	'200 with automatic backups off, five-file retention and private backup metadata'
+);
+results.at(-1)[1].body = backupSummary(initialBackupState.body);
+
+const manualBackup = await api('POST /api/database/backups', '/api/database/backups', { method: 'POST' });
+must(
+	'POST /api/database/backups',
+	manualBackup,
+	(r) => r.status === 201 && r.body.created?.kind === 'manual' && r.body.created.sizeBytes > 0,
+	'201 with a manual database snapshot'
+);
+results.at(-1)[1].body = { createdKind: manualBackup.body.created.kind, ...backupSummary(manualBackup.body) };
+
+const manualDownload = await fetch(
+	`${base}/api/database/backups/${encodeURIComponent(manualBackup.body.created.name)}`
+);
+const manualDownloadBytes = Buffer.from(await manualDownload.arrayBuffer());
+const manualDownloadPath = join(work, 'manual-backup.db');
+writeFileSync(manualDownloadPath, manualDownloadBytes);
+let manualBackupCheck = 'error';
+try {
+	const checkDb = new Database(manualDownloadPath, { readonly: true, fileMustExist: true });
+	manualBackupCheck = checkDb.pragma('quick_check', { simple: true });
+	checkDb.close();
+} catch {}
+results.push([
+	'GET /api/database/backups/{name}',
+	{
+		status: manualDownload.status,
+		contentType: manualDownload.headers.get('content-type'),
+		attachment: (manualDownload.headers.get('content-disposition') ?? '').startsWith('attachment;'),
+		quickCheck: manualBackupCheck
+	}
+]);
+if (manualDownload.status !== 200 || manualBackupCheck !== 'ok') {
+	console.error('A listed database backup did not download as a valid SQLite database.');
+	stop();
+	process.exit(1);
+}
+
+const invalidBackupSettings = await api(
+	'PATCH /api/database/backups invalid retention',
+	'/api/database/backups',
+	json({ enabled: true, intervalDays: 1, retentionCount: 0 }, 'PATCH')
+);
+must(
+	'PATCH /api/database/backups invalid retention',
+	invalidBackupSettings,
+	(r) => r.status === 400,
+	'400 for a retention value below the safe minimum'
+);
+
+const enabledBackups = await api(
+	'PATCH /api/database/backups enable automatic',
+	'/api/database/backups',
+	json({ enabled: true, intervalDays: 7, retentionCount: 2 }, 'PATCH')
+);
+must(
+	'PATCH /api/database/backups enable automatic',
+	enabledBackups,
+	(r) => r.status === 200 && r.body.settings?.enabled === true && r.body.settings?.retentionCount === 2,
+	'200 with automatic backups enabled and retention set to two'
+);
+results.at(-1)[1].body = backupSummary(enabledBackups.body);
+
+let automaticBackupState = null;
+for (let attempt = 0; attempt < 50; attempt++) {
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	const response = await fetch(`${base}/api/database/backups`, { cache: 'no-store' });
+	const state = await response.json().catch(() => null);
+	if (response.ok && state?.lastAutomaticBackupAt > 0) {
+		automaticBackupState = state;
+		break;
+	}
+}
+must(
+	'Automatic database backup',
+	{ status: automaticBackupState ? 200 : 0, body: automaticBackupState },
+	(r) =>
+		r.status === 200 &&
+		r.body.backups.length === 2 &&
+		r.body.backups.some((backup) => backup.kind === 'automatic'),
+	'an automatic snapshot shortly after opt-in, within the configured two-file retention'
+);
+results.push(['GET /api/database/backups after automatic run', {
+	status: 200,
+	body: backupSummary(automaticBackupState)
+}]);
+
+const reducedRetention = await api(
+	'PATCH /api/database/backups reduce retention',
+	'/api/database/backups',
+	json({ enabled: false, intervalDays: 7, retentionCount: 1 }, 'PATCH')
+);
+must(
+	'PATCH /api/database/backups reduce retention',
+	reducedRetention,
+	(r) => r.status === 200 && r.body.backups?.length === 1 && r.body.settings?.enabled === false,
+	'200 with automatic backups disabled and oldest files immediately pruned to one'
+);
+results.at(-1)[1].body = backupSummary(reducedRetention.body);
+
 // --- Pages -----------------------------------------------------------------
 // `/` is the public homepage now (200, published feed). Old section URLs
 // 307 to their `/admin` twins.
@@ -361,6 +484,56 @@ await api('GET /api/notes?tag=garden', '/api/notes?tag=garden');
 await api('GET /api/notes?tag=missing', '/api/notes?tag=nosuchtag');
 await api('GET /api/stats/heatmap', '/api/stats/heatmap');
 
+const importantLatestId = page1.body.notes[0].id;
+const importantOlderId = '11111111-1111-4111-8111-111111111105';
+for (const noteId of [importantLatestId, importantOlderId]) {
+	const markedImportant = await api(
+		`PATCH /api/notes/[id] important ${noteId === importantLatestId ? 'latest' : 'older'}`,
+		`/api/notes/${noteId}`,
+		json({ important: true }, 'PATCH')
+	);
+	must(
+		`PATCH /api/notes/[id] important ${noteId === importantLatestId ? 'latest' : 'older'}`,
+		markedImportant,
+		(r) => r.status === 200 && r.body.note?.important === true,
+		'mark a note important'
+	);
+}
+const importantOnly = await api('GET /api/notes?important=only', '/api/notes?important=only&limit=10');
+must(
+	'GET /api/notes?important=only',
+	importantOnly,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.map((n) => n.id).join(',') === `${importantLatestId},${importantOlderId}` &&
+		r.body.notes.every((n) => n.important === true),
+	'filter important notes in their original chronological order'
+);
+const unchangedNoteOrder = await api('GET /api/notes order after importance', '/api/notes?limit=2');
+must(
+	'GET /api/notes order after importance',
+	unchangedNoteOrder,
+	(r) => r.status === 200 && r.body.notes?.[0]?.id === importantLatestId && r.body.notes?.[1]?.id === page1.body.notes[1].id,
+	'importance does not change note order'
+);
+const featuredWhileImportant = await api('GET /api/notes featured remains separate', '/api/notes?featured=only');
+must(
+	'GET /api/notes featured remains separate',
+	featuredWhileImportant,
+	(r) => r.status === 200 && r.body.notes?.length === 0,
+	'important notes do not become featured'
+);
+const importantTimeline = await api(
+	'GET /api/notes timeline important',
+	'/api/notes?view=timeline&important=only&limit=10'
+);
+must(
+	'GET /api/notes timeline important',
+	importantTimeline,
+	(r) => r.status === 200 && r.body.notes?.map((n) => n.id).join(',') === `${importantLatestId},${importantOlderId}`,
+	'the admin timeline applies the important filter'
+);
+
 // --- Write routes ----------------------------------------------------------
 const TINY_COVER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const invalidNoteCover = await api(
@@ -440,6 +613,35 @@ volatile.add(savedHighlight.body.highlight.id);
 const listedHighlights = await api('GET /api/notes/[id]/highlights', `/api/notes/${id}/highlights`);
 must('GET /api/notes/[id]/highlights', listedHighlights, (r) => r.status === 200 && r.body.highlights?.length === 1 && r.body.highlights[0].id === savedHighlight.body.highlight.id, '200 with the saved highlight');
 volatile.add(listedHighlights.body.highlights[0].created_at);
+const noteListWithoutHighlights = await fetch(`${base}/api/notes?limit=100`);
+const noteListWithoutHighlightsBody = await noteListWithoutHighlights.json();
+const defaultListIncludesPrivateHighlights = noteListWithoutHighlightsBody.notes?.some((note) => note.highlights);
+results.push([
+	'GET /api/notes without highlight opt-in',
+	{ status: noteListWithoutHighlights.status, includesHighlights: !!defaultListIncludesPrivateHighlights }
+]);
+must(
+	'GET /api/notes without highlight opt-in',
+	{ status: noteListWithoutHighlights.status, includesHighlights: !!defaultListIncludesPrivateHighlights },
+	(r) => r.status === 200 && !r.includesHighlights,
+	'leave private highlight anchors out by default'
+);
+const noteListWithHighlights = await fetch(`${base}/api/notes?limit=100&includeHighlights=1`);
+const noteListWithHighlightsBody = await noteListWithHighlights.json();
+const noteWithSavedHighlight = noteListWithHighlightsBody.notes?.find((note) => note.id === id);
+const listIncludesSavedHighlight = noteWithSavedHighlight?.highlights?.some(
+	(highlight) => highlight.id === savedHighlight.body.highlight.id && highlight.quote === 'kayaking'
+);
+results.push([
+	'GET /api/notes with highlight opt-in',
+	{ status: noteListWithHighlights.status, includesSavedHighlight: !!listIncludesSavedHighlight }
+]);
+must(
+	'GET /api/notes with highlight opt-in',
+	{ status: noteListWithHighlights.status, includesSavedHighlight: !!listIncludesSavedHighlight },
+	(r) => r.status === 200 && r.includesSavedHighlight,
+	'include saved highlight anchors for admin list rendering'
+);
 const removedHighlight = await api('DELETE /api/notes/[id]/highlights/[highlightId]', `/api/notes/${id}/highlights/${savedHighlight.body.highlight.id}`, { method: 'DELETE' });
 must('DELETE /api/notes/[id]/highlights/[highlightId]', removedHighlight, (r) => r.status === 200 && r.body.ok, '200 after removing the saved highlight');
 
@@ -533,8 +735,31 @@ must(
 	(r) => r.status === 200 && r.body.note?.published === true,
 	'200 with a published note'
 );
-await api('GET /api/public/notes', '/api/public/notes');
-await api('GET /api/public/notes/[id]', `/api/public/notes/${id}`);
+const importantPublishedNote = await api(
+	'PATCH /api/notes/[id] important published note',
+	`/api/notes/${id}`,
+	json({ important: true }, 'PATCH')
+);
+must(
+	'PATCH /api/notes/[id] important published note',
+	importantPublishedNote,
+	(r) => r.status === 200 && r.body.note?.important === true,
+	'mark the published note important'
+);
+const publicNotes = await api('GET /api/public/notes', '/api/public/notes');
+must(
+	'GET /api/public/notes',
+	publicNotes,
+	(r) => r.status === 200 && r.body.notes?.some((n) => n.id === id && !Object.hasOwn(n, 'important')),
+	'public notes omit the private importance flag'
+);
+const publicNote = await api('GET /api/public/notes/[id]', `/api/public/notes/${id}`);
+must(
+	'GET /api/public/notes/[id]',
+	publicNote,
+	(r) => r.status === 200 && r.body.note?.id === id && !Object.hasOwn(r.body.note, 'important'),
+	'public note detail omits the private importance flag'
+);
 await page('page:/notes/[id]', `/notes/${id}`);
 await detailPage('page:/admin/notes/[id]', `/admin/notes/${id}`, 'All notes');
 
@@ -1234,7 +1459,7 @@ must('DELETE /api/stocks/items/[id]', deletedStock, (r) => r.status === 200, '20
 const linkTarget = await api(
 	'POST /api/notes link target',
 	'/api/notes',
-	json({ content: 'Link target note about kayaking trips' })
+	json({ content: 'Link target note about kayaking trips\n\n## A voice\n\n### Subtitle' })
 );
 must('POST /api/notes link target', linkTarget, (r) => r.status === 201 && !!r.body.note, '201 with a note');
 volatile.add(linkTarget.body.note.id);
@@ -1254,6 +1479,7 @@ const linkSource = await api(
 			'| Type | Destination |',
 			'| --- | --- |',
 			`| Note | [[${linkTargetId}]] |`,
+			`| Note section | [[${linkTargetId}#a-voice]] |`,
 			`| Principle | [[${principleId}]] |`,
 			'',
 			'- [x] Keep headings',
@@ -1293,6 +1519,7 @@ must(
 const linkedPrint = await fetch(`${base}/api/notes/${linkSourceId}/print`);
 const linkedPrintHtml = await linkedPrint.text();
 const noteHrefCount = (linkedPrintHtml.match(new RegExp(`href="/admin/notes/${linkTargetId}"`, 'g')) ?? []).length;
+const headingHrefCount = (linkedPrintHtml.match(new RegExp(`href="/admin/notes/${linkTargetId}#a-voice"`, 'g')) ?? []).length;
 const principleHrefCount = (linkedPrintHtml.match(new RegExp(`href="/admin/principles/${principleId}"`, 'g')) ?? []).length;
 results.push([
 	'GET /api/notes/[id]/print Markdown',
@@ -1304,6 +1531,7 @@ results.push([
 		hasMarkdownLink: linkedPrintHtml.includes('href="https://example.test/docs"'),
 		hasBareUrl: linkedPrintHtml.includes('href="https://example.test/reference"'),
 		noteHrefCount,
+		headingHrefCount,
 		principleHrefCount,
 		codeKeepsWikiSyntax: linkedPrintHtml.includes(`<code>[[${linkTargetId}]]</code>`),
 		noUnsafeLink: !linkedPrintHtml.includes('href="javascript:'),
@@ -1321,6 +1549,7 @@ must(
 			hasMarkdownLink: linkedPrintHtml.includes('href="https://example.test/docs"'),
 			hasBareUrl: linkedPrintHtml.includes('href="https://example.test/reference"'),
 			noteHrefCount,
+			headingHrefCount,
 			principleHrefCount,
 			codeKeepsWikiSyntax: linkedPrintHtml.includes(`<code>[[${linkTargetId}]]</code>`),
 			noUnsafeLink: !linkedPrintHtml.includes('href="javascript:'),
@@ -1335,6 +1564,7 @@ must(
 		r.body?.hasMarkdownLink === true &&
 		r.body?.hasBareUrl === true &&
 		r.body?.noteHrefCount === 1 &&
+		r.body?.headingHrefCount === 1 &&
 		r.body?.principleHrefCount === 1 &&
 		r.body?.codeKeepsWikiSyntax === true &&
 		r.body?.noUnsafeLink === true &&
@@ -2008,8 +2238,50 @@ must(
 	'the FII target is restored without touching the allocation goals'
 );
 
-const color = await api('PUT /api/tags/[tag]', '/api/tags/garden', json({ color: 'violet' }, 'PUT'));
-must('PUT /api/tags/[tag]', color, (r) => r.status === 200 && r.body.color === 'violet', '200 with violet');
+const tagMetadata = await api(
+	'PUT /api/tags/[tag]',
+	'/api/tags/garden',
+	json({ color: 'violet', description: '  Garden notes  ' }, 'PUT')
+);
+must(
+	'PUT /api/tags/[tag]',
+	tagMetadata,
+	(r) => r.status === 200 && r.body.color === 'violet' && r.body.description === 'Garden notes',
+	'200 with violet and a trimmed description'
+);
+const colorOnlyTagUpdate = await api(
+	'PUT /api/tags/[tag] color-only',
+	'/api/tags/garden',
+	json({ color: 'rose' }, 'PUT')
+);
+must(
+	'PUT /api/tags/[tag] color-only',
+	colorOnlyTagUpdate,
+	(r) => r.status === 200 && r.body.color === 'rose' && r.body.description === 'Garden notes',
+	'color-only update keeps the description'
+);
+const longTagDescription = await api(
+	'PUT /api/tags/[tag] long description',
+	'/api/tags/garden',
+	json({ description: 'x'.repeat(501) }, 'PUT')
+);
+must(
+	'PUT /api/tags/[tag] long description',
+	longTagDescription,
+	(r) => r.status === 400,
+	'400 when description exceeds 500 characters'
+);
+const readTagMetadata = await api('GET /api/tags/[tag]', '/api/tags/garden');
+must(
+	'GET /api/tags/[tag]',
+	readTagMetadata,
+	(r) =>
+		r.status === 200 &&
+		r.body.tag === 'garden' &&
+		r.body.color === 'rose' &&
+		r.body.description === 'Garden notes',
+	'the normalized tag metadata'
+);
 
 const extraForm = (fields) =>
 	new URLSearchParams(fields);
@@ -2627,8 +2899,36 @@ const restoredNote = await api(
 must(
 	'GET /api/notes/[id] after restore',
 	restoredNote,
-	(r) => r.status === 200 && r.body.note?.featured === true && r.body.note?.video === 'dQw4w9WgXcQ',
-	'a featured note with its video'
+	(r) =>
+		r.status === 200 &&
+		r.body.note?.featured === true &&
+		r.body.note?.important === true &&
+		r.body.note?.video === 'dQw4w9WgXcQ',
+	'a featured and important note with its video'
+);
+
+const restoredImportant = await api(
+	'GET /api/notes?important=only after restore',
+	'/api/notes?important=only&limit=10'
+);
+must(
+	'GET /api/notes?important=only after restore',
+	restoredImportant,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.map((n) => n.id).join(',') === `${noteIdForComment},${importantOlderId}`,
+	'the important flags and chronological order survive restore'
+);
+const unmarkedImportant = await api(
+	'PATCH /api/notes/[id] clear important after restore',
+	`/api/notes/${importantOlderId}`,
+	json({ important: false }, 'PATCH')
+);
+must(
+	'PATCH /api/notes/[id] clear important after restore',
+	unmarkedImportant,
+	(r) => r.status === 200 && r.body.note?.important === false,
+	'unmark a note without affecting the other important notes'
 );
 
 const restoredNoteComments = await api(
@@ -2707,8 +3007,29 @@ const restoredColors = await api('GET /api/tags after restore', '/api/tags');
 must(
 	'GET /api/tags after restore',
 	restoredColors,
-	(r) => r.status === 200 && r.body.colors?.garden === 'violet',
+	(r) => r.status === 200 && r.body.colors?.garden === 'rose',
 	'the tag color'
+);
+const restoredTagMetadata = await api('GET /api/tags/[tag] after restore', '/api/tags/garden');
+must(
+	'GET /api/tags/[tag] after restore',
+	restoredTagMetadata,
+	(r) =>
+		r.status === 200 &&
+		r.body.color === 'rose' &&
+		r.body.description === 'Garden notes',
+	'the tag color and description'
+);
+const clearedTagDescription = await api(
+	'PUT /api/tags/[tag] clear description',
+	'/api/tags/garden',
+	json({ description: '' }, 'PUT')
+);
+must(
+	'PUT /api/tags/[tag] clear description',
+	clearedTagDescription,
+	(r) => r.status === 200 && r.body.color === 'rose' && r.body.description === '',
+	'clear the description without changing the color'
 );
 
 const restoredHoldings = await api('GET /api/holdings after restore', '/api/holdings');

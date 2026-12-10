@@ -96,7 +96,7 @@
 	<div>
 		<h3 class="text-sm font-semibold text-stone-800 dark:text-stone-200">Screen lock</h3>
 		<p class="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
-			The <code class="rounded bg-stone-100 px-1 py-0.5 text-[11px] dark:bg-stone-800">:slock</code> command hides the app behind this password until you enter it again. It locks this browser only, and the password is stored in this journal as a hash.
+			The <code class="rounded bg-stone-100 px-1 py-0.5 text-[11px] dark:bg-stone-800">:slock</code> command hides the app until you unlock it. The password is optional: without one, the lock screen opens with a click. It locks this browser only.
 		</p>
 		{#if configured}
 			<p class="mt-1 text-[11px] text-stone-400 dark:text-stone-500">

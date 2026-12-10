@@ -1,5 +1,19 @@
 # Lessons Learned
 
+## Heatmap color intensity uses opacity
+- Scale active note-day opacity up with its count. Use the neutral cell as the
+  base so low counts stay light in both themes.
+
+## Agent chat settings stay out of the conversation header
+- Keep the harness and model selectors available from a settings button in the
+  Ask header. Use the shared slide and chevron motion for the disclosure.
+
+## Restore smoke tests use the restored journal
+- Restore replaces the active journal. Check post-restore records against the
+  fixture or backup, not notes created in the journal before restore.
+- Give every smoke result a unique name. Duplicate names collapse in the saved
+  JSON object and then make the ordered check-set comparison fail.
+
 ## Agent chat stays on the API and read-only
 - The chat must fetch journal context through the existing HTTP routes. Do not
   give a code agent a database path or run it from the project directory.
@@ -185,6 +199,8 @@
 - Keep the urgent flag on the task record and derive the global reminder from
   open urgent tasks. Marking a task done must remove it from both the admin
   reminder and Mini apps list without deleting the saved urgency.
+- Link each reminder item to its task detail route so the alert is an action,
+  not only a status message.
 - Refresh the shared urgent-task state after every task completion path, not
   only from the task list. The same task can be completed from its detail page
   or a tag page.
@@ -203,8 +219,9 @@
 ## Slogan card controls
 - Group secondary actions side by side as an absolute overlay inside the slogan
   card. Do not float them, reserve space, or change the slogan text layout.
-  Keep the full-screen view in a centered modal, with backdrop click and Escape
-  to close.
+  Make the full-screen view fill the dynamic viewport, center its content in a
+  readable column, and keep the large serif type restrained. Use a visible
+  close control and Escape to close the full-screen view.
 
 ## Shared header help
 - Reuse the shared `help` store from both public and admin headers. The root
@@ -2023,6 +2040,8 @@
   restores the previous focus on close. An effect that fetches must abort its
   `AbortController` in the cleanup, or a slow response from the previous query
   can land after the user changed the text.
+- Keep search ranking memory small and local: store only a normalized query and
+  the opened note ID, cap the list, and never copy result text into the database.
 
 ## Session: Tag cloud index
 - Count tags from the three membership tables, never from `tag_colors`. A color
@@ -4057,3 +4076,117 @@
   request.
 - Once closing minimizes, the send button must become a stop control; otherwise
   the user has no way to cancel the answer.
+
+## Session: OpenCode hides its real failure in a stdout event
+- A failed agent run exits non-zero with empty stderr. The provider error
+  (`provider.free-limit`, `provider.go-access`, …) arrives on stdout as a JSON
+  `error` event. If the parser ignores it, the chat shows only
+  `The agent could not answer.` Parse `event.error.message` for OpenCode and
+  `message`/`error.message` for Codex, emit it as an SSE `error`, and do not
+  emit a second generic error on close.
+- The legacy `permissions` array with a full deny rule (`action: '*'`,
+  `effect: 'deny'`) makes OpenCode report a free-tier usage limit instead of
+  running the question. The canonical `permission` object
+  (`{ '*': 'deny', tool_name: 'allow' }`) works and still isolates the agent.
+- `adapter-node` builds `url.origin` with the `https` protocol by default when
+  `ORIGIN` or `PROTOCOL_HEADER` is not set, even though its listener is plain
+  HTTP. The agent chat's self-call then failed with
+  `ERR_SSL_WRONG_VERSION_NUMBER`. Use `http://${url.host}` for internal
+  requests and for the capability origin check.
+
+## Session: The screen lock must work without a password
+- A journal with no screen password must still lock. A password is an option,
+  not a requirement: without one the lock screen shows one Unlock button.
+- Removing the gate from `screenLock.lock()` is not enough. `LockScreen` used
+  to release itself on mount when the journal had no password, so the lock
+  never stayed visible. Render the no-password button from the same status.
+- Keep the status request in `lock()`. If it fails, the client cannot know
+  whether a password exists, and the lock could strand the app.
+- A command can stay listed and run nowhere: `CommandDef.disabled` dims it in
+  the palette. Check the same condition in `runCommand` and in the command's
+  own `run`, because the palette is not guaranteed to be the only caller.
+
+## Session: Agent Chat is a terminal agent, not a read-only assistant
+- “The request is too large” was the app's own 250 KB limit. The browser sent
+  the full transcript on every turn, including long assistant answers, even
+  when the CLI session already held that conversation. Normally resume with the
+  session ID alone; send a bounded seed history on new sessions. The one
+  exception is legacy OpenCode sessions that refer to the removed `fermentario`
+  agent: keep a compact recovery seed available so the browser can retry in a
+  new session without losing the visible conversation.
+- The MCP tool returned the same payload in `content` and `structuredContent`.
+  That doubled every API result. Send the text once; structured data is
+  optional.
+- Terminal parity means the project directory, the user's normal config, and
+  write access. `cwd: tmpdir()` and a deny-all permission object made the agent
+  unable to read files or change notes. Run in `process.cwd()`, add the
+  Fermentario read tools to the existing MCP servers, and let shell and edit
+  tools work. Codex needs `--sandbox workspace-write` and network access.
+- A coding answer needs more than 90 s. Use a 20-minute limit with SIGKILL
+  fallback, and a larger per-line cap, because one tool result can be large.
+- A provider quota error (`Free usage limit reached`) looks like a data error
+  from the UI. Forward the CLI's real error message.
+- Chat answers arrive as Markdown. Reuse MarkdownIt with `html: false` and the
+  strict link allowlist; `{@html}` is then safe without a sanitizer. Tailwind
+  preflight strips list, heading and code styles, so a `.chat-markdown` block
+  must restore them. The concise-answer request belongs at the end of every
+  prompt, next to the question, where the model reads it last.
+- Harness model lists should come from the installed CLI, not a baked-in
+  provider list. Keep only the active harness's model catalog in the modal
+  response, cache it briefly, validate saved selections against it, and pass
+  the model as an argv item for both new and resumed sessions. An empty model
+  selection means “use this CLI's configured default.”
+- A contextual letter shortcut must stay inside the open action sheet. Keep
+  its key and help entry in `src/lib/shortcuts.ts`, show a `Kbd` hint beside
+  the action, ignore modifiers/repeats/editable targets, and stop propagation
+  so a page-level shortcut cannot run the same key as well.
+- Reuse one task action-sheet component on list and single-task pages. Pass
+  optional actions so the detail view omits “Open details” but keeps Edit and
+  confirms Delete.
+- Hide a note's contents index when it has only one heading. Count the full
+  nested heading tree, not only the root list; one top-level heading can still
+  have several useful subsections.
+- Standalone admin utility pages such as Heatmaps and Tags should opt out of
+  the admin shell in the shared layout. Their own page header and back link
+  replace the app header; keep the urgent-task strip hidden there too.
+- Keep the admin note-view `B` shortcut on the view route only. Use the same
+  `/admin/notes` destination as the visible All notes link, and show its `Kbd`
+  hint beside that link.
+- When adding fields to durable tag metadata, keep color-only writes compatible
+  and make restore queries tolerate older backups that do not have the new
+  column.
+
+## Session: Local database backups
+- Keep backup settings and the last successful automatic-backup time in the
+  registry, not in the journal being exported or restored.
+- Backups contain private journal data. Create them in an owner-only directory,
+  set file permissions to owner-only, and tell the user that local snapshots
+  are not encrypted.
+- A retention setting deletes old files. Confirm a lower limit in the UI, then
+  apply the bounded value on the server and use one retention path for manual,
+  automatic and migration snapshots.
+- A scheduler must use persisted success time so a restart does not trigger
+  duplicate snapshots; automatic work stays opt-in and retries failures with
+  a delay instead of logging once per timer tick.
+- Give test queries an explicit row type when the SQLite wrapper returns
+  `unknown`; runtime assertions do not make an untyped result safe to access.
+
+## Session: Note references use a distinct soft highlight
+- Style inline `[[id]]` links and linked-entry pills with the same semantic
+  reference class. Keep their soft theme-aware color distinct from hashtag chips.
+
+## Session: Saved note highlights in lists
+- Admin list rows need the same saved text anchors as the full note page.
+  Opt in to those anchors on admin list requests, batch them by note ID, and
+  keep them out of public note responses.
+
+## Saved highlights follow note navigation
+- SvelteKit can reuse the `[id]` page and its `NoteBody` during client-side
+  navigation. Fetch highlights in an effect keyed by `note.id`, clear the
+  previous note's marks, abort stale requests in cleanup, and apply new marks
+  after `tick()`. An `onMount` request only loads the first note.
+
+## Session: Note links to headings
+- Reuse the heading renderer's duplicate-safe slug for `[[uuid#heading-id]]`
+  links. Parse the optional fragment everywhere note links render or resolve,
+  including backlinks, while leaving plain `[[uuid]]` behavior unchanged.

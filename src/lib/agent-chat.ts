@@ -26,9 +26,16 @@ export type AgentCliEvent = {
 	sessionId?: string;
 	progress?: string;
 	text?: string;
+	error?: string;
 };
 
 export type AgentCliEventParser = (line: string) => AgentCliEvent;
+
+/** Older OpenCode sessions can retain the removed Fermentario agent ID. */
+export function isLegacyOpenCodeAgentError(message: string): boolean {
+	return /agent\s+not\s+found\s*:?\s*["'`]?fermentario\b/i.test(message) ||
+		/agent\s+["'`]?fermentario["'`]?\s+not\s+found\b/i.test(message);
+}
 
 function stringAt(value: unknown): string | undefined {
 	return typeof value === 'string' && value.length <= 200 ? value : undefined;
@@ -50,7 +57,7 @@ function eventProgress(type: string): string | undefined {
 	if (type.includes('compact')) return 'Compacting the saved conversation…';
 	if (type.includes('step_start') || type.includes('turn.started')) return 'The agent is working…';
 	if (type.includes('step_finish')) return 'Preparing the answer…';
-	if (type.includes('tool_use') || type.includes('item.started')) return 'The agent is querying Fermentario’s live API…';
+	if (type.includes('tool_use') || type.includes('item.started')) return 'The agent is using a tool…';
 	return undefined;
 }
 
@@ -79,6 +86,10 @@ export function parseOpenCodeEvent(line: string): AgentCliEvent {
 	const partType = typeof part.type === 'string' ? part.type : '';
 	const field = typeof properties.field === 'string' ? properties.field : '';
 	const publicTextEvent = type === 'text' || type === 'text.delta' || type === 'message.delta';
+	const failure = event.error && typeof event.error === 'object'
+		? event.error as Record<string, unknown>
+		: {};
+	const failureMessage = typeof failure.message === 'string' ? failure.message : undefined;
 	return {
 		sessionId: stringAt(event.sessionID) ?? stringAt(event.sessionId) ??
 			stringAt(part.sessionID) ?? stringAt(properties.sessionID) ?? stringAt(info.id),
@@ -87,7 +98,8 @@ export function parseOpenCodeEvent(line: string): AgentCliEvent {
 			? part.text
 			: (type === 'text.delta' || type === 'message.delta') && field !== 'reasoning' && typeof event.delta === 'string'
 				? event.delta
-				: undefined
+				: undefined,
+		...(failureMessage ? { error: failureMessage } : {})
 	};
 }
 
@@ -126,10 +138,19 @@ export function createCodexEventParser(): AgentCliEventParser {
 			}
 		}
 
+		const failure = event.error && typeof event.error === 'object'
+			? event.error as Record<string, unknown>
+			: {};
+		const failureMessage = (type === 'error' || type === 'turn.failed')
+			? typeof event.message === 'string'
+				? event.message
+				: typeof failure.message === 'string' ? failure.message : undefined
+			: undefined;
 		return {
 			sessionId: stringAt(event.thread_id) ?? stringAt(event.threadId),
 			progress: eventProgress(type),
-			text: answer || undefined
+			text: answer || undefined,
+			...(failureMessage ? { error: failureMessage } : {})
 		};
 	};
 }

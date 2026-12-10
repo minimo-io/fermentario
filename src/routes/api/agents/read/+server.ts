@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { matchAgentApiRead } from '$lib/agent-api.mjs';
-import { useAgentApiCapability } from '$lib/server/agent-api-capability';
+import { agentApiOrigin, useAgentApiCapability } from '$lib/server/agent-api-capability';
 
 const MAX_BODY_BYTES = 8_000;
 const MAX_RESPONSE_BYTES = 2_000_000;
@@ -37,7 +37,8 @@ async function readBody(request: Request): Promise<{ body: unknown } | { tooLarg
 export async function POST({ request, locals, url }) {
 	const authorization = request.headers.get('authorization') ?? '';
 	const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-	if (!token || !useAgentApiCapability(token, locals.journalId, url.origin)) {
+	const origin = agentApiOrigin(url);
+	if (!token || !useAgentApiCapability(token, locals.journalId, origin)) {
 		return json({ error: 'This Fermentario API access has expired.' }, { status: 401 });
 	}
 
@@ -58,7 +59,7 @@ export async function POST({ request, locals, url }) {
 		);
 	}
 
-	const target = new URL(body.path as string, url.origin);
+	const target = new URL(body.path as string, origin);
 	for (const [key, value] of Object.entries(body.query as Record<string, string>)) {
 		target.searchParams.set(key, value);
 	}

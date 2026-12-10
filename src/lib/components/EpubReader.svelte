@@ -18,6 +18,8 @@
 	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import X from '@lucide/svelte/icons/x';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Kbd from '$lib/components/Kbd.svelte';
+	import { ACTION_MENU_KEYS, runActionMenuShortcut } from '$lib/shortcuts';
 	import type { Book, BookNote, BookNotesPage } from '$lib/types';
 
 	// A minimal EPUB reader built on epub.js. The engine runs client-only
@@ -459,6 +461,16 @@
 		const n = markMenu;
 		markMenu = null;
 		if (n) void removeNote(n);
+	}
+
+	function handleMarkMenuKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') {
+			markMenu = null;
+			return;
+		}
+		runActionMenuShortcut(event, [
+			{ key: ACTION_MENU_KEYS.bookHighlight.edit, run: markMenuEdit }
+		]);
 	}
 
 	// marks-pane's proxy binds to the contentDocument that exists when the
@@ -904,7 +916,7 @@
 		aria-label="Highlight actions"
 		tabindex="-1"
 		onclick={(e) => { if (e.target === e.currentTarget) markMenu = null; }}
-		onkeydown={(e) => { if (e.key === 'Escape') markMenu = null; }}
+		onkeydown={handleMarkMenuKeydown}
 		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 	>
 		<div class="w-full max-w-sm rounded-2xl bg-white p-2 shadow-xl dark:bg-stone-900" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
@@ -918,7 +930,7 @@
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
 					onclick={markMenuEdit}
-				><Pencil class="h-4 w-4" /> {markMenu.note ? 'Edit note' : 'Add note'}</button>
+				><Pencil class="h-4 w-4" /> {markMenu.note ? 'Edit note' : 'Add note'}<Kbd keys={[ACTION_MENU_KEYS.bookHighlight.edit.toUpperCase()]} /></button>
 				<button
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
