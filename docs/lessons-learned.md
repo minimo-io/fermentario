@@ -4190,3 +4190,61 @@
 - Reuse the heading renderer's duplicate-safe slug for `[[uuid#heading-id]]`
   links. Parse the optional fragment everywhere note links render or resolve,
   including backlinks, while leaving plain `[[uuid]]` behavior unchanged.
+
+## New-task drafts key on the destination group
+- A task that does not exist yet has no draft item ID. Store its draft under
+  the synthetic `task` ID `new:<groupId>` and let `PUT /api/drafts` validate
+  the group instead of a `todo_items` row for that prefix. No migration is
+  needed: `item_id` is free text and the kind already allows `task`.
+- Reopening the editor must not reset fields. Load the draft on open, persist
+  on input, clear on create or explicit discard, and clear the per-group draft
+  when the group is deleted.
+- Keep optional YouTube and image fields in one collapsed Details section.
+  Toggling it must preserve their values and use the shared slide and chevron
+  motion from the note editor.
+
+## Task action menus keep a stable selected item
+- Closing an action menu clears the parent selection. Pass the selected item
+  into its callback before closing instead of reading a template-derived
+  selection afterward; otherwise an action can receive `null` and fail on
+  `.id`.
+- If a Svelte event handler needs that item, wrap the call in an arrow function;
+  a direct handler reference receives the browser event instead.
+
+## Offline note copies use an explicit journal-scoped pack
+- Keep API responses network-only. Store only the selected note and comment
+  records in IndexedDB, with the journal ID in every key and record.
+- Build each group from IDs, then deduplicate the union before fetching. Fetch
+  ten normal notes without timeline mode: timeline mode pages note/comment
+  events, not ten notes.
+- Offline page loads must catch both rejected requests and server errors, then
+  render cached data without write controls. Keep a cached copy even when a
+  refresh fails; report partial packs instead of replacing the last good copy.
+
+## Writing notes preserve all note fields on restore
+- When a note type adds metadata to `notes`, copy every relevant field in the
+  restore `INSERT … SELECT`, including existing fields such as `title`. Test
+  both the new kind and its title after restore; a type-only assertion missed
+  the lost fallback title.
+- Regenerate the web smoke baseline only after the restore assertion passes, then
+  review the contract changes before running the final gates.
+
+## Restoring a listed backup
+- Open a journal-owned backup read-only and pass it through the same validator
+  and transactional restore core as an uploaded database. Do not route backup
+  bytes through the browser just to upload them again.
+- Store restore-use metadata outside the journal being replaced. A marker inside
+  the restored database would revert or disappear when an older snapshot is
+  applied.
+- Once the restore transaction commits, report it as complete even if the
+  follow-up marker or refresh event fails; surface that follow-up as a warning,
+  not “nothing changed.”
+
+## Writing list titles must be checked at the API
+- Keep the generated first-paragraph title concise in both the API response and
+  the list. When the title limit changes, recognize older generated values and
+  display them with the current limit instead of leaving long stored titles.
+- Verify the blank-title API response, the explicit-title case, and legacy title
+  matching; a font-size change does not shorten the stored title text.
+- In Svelte, place `{@const}` directly inside its owning block (such as
+  `{#each}`), not inside a nested element.

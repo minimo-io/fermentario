@@ -24,10 +24,13 @@
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { preferredSpeechVoiceURI, speakText, speechStartedMessage, type SpeechLang } from '$lib/speech';
+	import { connectivity } from '$lib/connectivity.svelte';
+	import { offlineNotes } from '$lib/offline-notes.svelte';
 	import type { Note, NoteComment } from '$lib/types';
 
 	let { data } = $props();
 	const app = getContext<AppContext>(APP_KEY);
+	const readOnly = $derived(data.offlineCopy || (connectivity.initialized && !connectivity.online));
 	// svelte-ignore state_referenced_locally
 	let note = $state<Note>(data.note);
 	// svelte-ignore state_referenced_locally
@@ -50,6 +53,15 @@
 	let addingComment = $state(false);
 	let editingComment = $state<NoteComment | null>(null);
 	let confirmingComment = $state<NoteComment | null>(null);
+
+	$effect(() => {
+		if (!readOnly) return;
+		menuOpen = false;
+		addingComment = false;
+		editingComment = null;
+		confirmingComment = null;
+		confirming = false;
+	});
 
 	$effect(() => {
 		note = data.note;
@@ -106,6 +118,7 @@
 	}
 
 	async function addComment(text: string): Promise<boolean> {
+		if (readOnly) return false;
 		try {
 			const res = await loading.track(fetch(`/api/notes/${note.id}/comments`, {
 				method: 'POST',
@@ -123,6 +136,7 @@
 	}
 
 	async function updateComment(c: NoteComment, text: string): Promise<boolean> {
+		if (readOnly) return false;
 		try {
 			const res = await loading.track(fetch(`/api/notes/${note.id}/comments/${c.id}`, {
 				method: 'PATCH',
@@ -140,6 +154,7 @@
 	}
 
 	async function togglePin(c: NoteComment) {
+		if (readOnly) return;
 		try {
 			const res = await loading.track(fetch(`/api/notes/${note.id}/comments/${c.id}`, {
 				method: 'PATCH',
@@ -148,13 +163,16 @@
 			}));
 			const d = await res.json();
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to update comment.');
-			comments = sortComments(comments.map((x) => (x.id === c.id ? (d.comment as NoteComment) : x)));
+			const saved = d.comment as NoteComment;
+			comments = sortComments(comments.map((x) => (x.id === c.id ? saved : x)));
+			void offlineNotes.editComment(note.id, saved);
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update comment.');
 		}
 	}
 
 	async function deleteComment(c: { id: string }) {
+		if (readOnly) return;
 		const res = await loading.track(fetch(`/api/notes/${note.id}/comments/${c.id}`, { method: 'DELETE' }));
 		if (!res.ok) {
 			showToast('Failed to delete comment.');
@@ -174,6 +192,7 @@
 		const d = await res.json();
 		if (!res.ok) throw new Error(d?.error ?? 'Could not save note settings.');
 		note = d.note as Note;
+		void offlineNotes.saveCopy(note, comments);
 	}
 
 	async function remove() {
@@ -182,6 +201,7 @@
 			showToast('Failed to delete note.');
 			return;
 		}
+		void offlineNotes.removeNote(note.id);
 		await app.notes.refreshTimeline();
 		await goto('/admin/notes', { invalidateAll: true });
 	}
@@ -207,6 +227,7 @@
 			return;
 		}
 		await refresh();
+		void offlineNotes.refreshPack();
 	}
 
 	async function togglePublish() {
@@ -284,6 +305,7 @@
 	}
 
 	function openEdit() {
+		if (readOnly) return;
 		menuOpen = false;
 		void goto(`/admin/notes/${note.id}/edit`);
 	}
@@ -316,7 +338,7 @@
 			fullscreen = false;
 			return;
 		}
-		if (event.key.toLowerCase() !== 'e' || fullscreen) return;
+		if (event.key.toLowerCase() !== 'e' || fullscreen || readOnly) return;
 		event.preventDefault();
 		openEdit();
 	}
@@ -335,6 +357,11 @@
 		</button>
 	{/if}
 	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[max(1rem,env(safe-area-inset-top))] pb-24'}">
+		{#if readOnly}
+			<p class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" role="status">
+				Offline copy · saved {data.offlineSavedAt ? new Date(data.offlineSavedAt).toLocaleString() : 'before the connection was lost'}. Read-only.
+			</p>
+		{/if}
 		{#if !fullscreen}<header class="mb-5">
 			<a href="/admin/notes" aria-keyshortcuts={NOTE_PAGE_KEYS.back.toUpperCase()} class="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200">
 				<ArrowLeft class="h-3.5 w-3.5" /> All notes<Kbd keys={[NOTE_PAGE_KEYS.back.toUpperCase()]} />
@@ -354,6 +381,8 @@
 				</span>
 				{#if note.published}
 					<span class="rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-1.5 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-300">Published</span>
+				{:else if readOnly}
+					<span class="rounded-full border border-stone-200 dark:border-stone-800 px-1.5 py-px text-[10px] font-medium text-stone-400 dark:text-stone-500">Unpublished</span>
 				{:else}
 					<button
 						type="button"
@@ -376,13 +405,14 @@
 					<NoteBody
 						{note}
 						variant="page"
-						enableHighlights
-						removableTags
+						showCover={!readOnly}
+						enableHighlights={!readOnly}
+						removableTags={!readOnly}
 						onRemoveTag={removeTag}
 						{lang}
 					/>
 				</div>
-				{#if !fullscreen}<button
+				{#if !fullscreen && !readOnly}<button
 						type="button"
 						class="max-sm:absolute max-sm:top-1 max-sm:right-2 max-sm:bg-white/90 dark:max-sm:bg-stone-900/90 grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
 						aria-label="Note actions"
@@ -398,6 +428,8 @@
 				<h2 class="text-xs font-medium uppercase tracking-widest text-stone-400 dark:text-stone-500">Comments</h2>
 				{#if note.commentsEnabled === false}
 					<span class="rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-xs font-medium text-stone-400 dark:text-stone-500" title="New comments are disabled for this note">Comments closed</span>
+				{:else if readOnly}
+					<span class="rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-xs font-medium text-stone-400 dark:text-stone-500">Read-only offline copy</span>
 				{:else}
 					<button
 						type="button"
@@ -420,9 +452,9 @@
 							content={c.content}
 							date={new Date(c.created_at).toLocaleDateString(lang === 'es' ? 'es-ES' : lang === 'pt' ? 'pt-PT' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
 							pinned={c.pinned}
-							onPin={() => void togglePin(c)}
-							onEdit={() => (editingComment = c)}
-							onDelete={() => (confirmingComment = c)}
+							onPin={readOnly ? undefined : () => void togglePin(c)}
+							onEdit={readOnly ? undefined : () => (editingComment = c)}
+							onDelete={readOnly ? undefined : () => (confirmingComment = c)}
 						/>
 					{/each}
 				</ul>
@@ -431,14 +463,14 @@
 	</div>
 </main>
 
-{#if addingComment}
+{#if addingComment && !readOnly}
 	<CommentModal
 		onSubmit={addComment}
 		onClose={() => (addingComment = false)}
 	/>
 {/if}
 
-{#if editingComment}
+{#if editingComment && !readOnly}
 	{@const c = editingComment}
 	<CommentModal
 		title="Edit comment"
@@ -451,7 +483,7 @@
 	/>
 {/if}
 
-{#if confirmingComment}
+{#if confirmingComment && !readOnly}
 	<ConfirmDialog
 		title="Delete this comment?"
 		message="The comment is removed from this note only. Everything else stays."
@@ -463,7 +495,7 @@
 	/>
 {/if}
 
-{#if menuOpen}
+{#if menuOpen && !readOnly}
 	<NoteActionsMenu
 		{note}
 		onListen={read}
@@ -478,7 +510,7 @@
 	/>
 {/if}
 
-{#if confirming}
+{#if confirming && !readOnly}
 	<ConfirmDialog
 		title="Delete this note?"
 		message="This will permanently remove the entry. You cannot undo this."

@@ -18,10 +18,9 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import FixedBottomBar from '$lib/components/FixedBottomBar.svelte';
 	import VideoPill from '$lib/components/VideoPill.svelte';
-	import ImagePlus from '@lucide/svelte/icons/image-plus';
-	import X from '@lucide/svelte/icons/x';
-	import { fileToPhotoUrl } from '$lib/stock-photo';
 	import { loading } from '$lib/loading.svelte';
+	import { newTaskDraftId } from '$lib/draft-storage';
+	import NewTaskModal from '$lib/components/NewTaskModal.svelte';
 	import { tagColors } from '$lib/tag-colors.svelte';
 	import { urgentTasks } from '$lib/urgent-tasks.svelte';
 	import { ACTION_MENU_KEYS, runActionMenuShortcut } from '$lib/shortcuts';
@@ -51,10 +50,6 @@
 	let newGroup = $state('');
 	let addingGroup = $state(false);
 	let groupField = $state<HTMLInputElement | null>(null);
-	let newItem = $state('');
-	let newItemVideo = $state('');
-	// The image is resized in the browser and uploaded after the item exists.
-	let newItemPhoto = $state<string | null>(null);
 	let renaming = $state<string | null>(null);
 	let renameText = $state('');
 	let renameField = $state<HTMLInputElement | null>(null);
@@ -64,7 +59,6 @@
 	let confirmingItem = $state<TodoItem | null>(null);
 	let confirmingDone = $state<TodoItem | null>(null);
 	let addingItem = $state(false);
-	let itemField = $state<HTMLTextAreaElement | null>(null);
 	const openItems = $derived(items.filter((x) => !x.done));
 	const doneItems = $derived(items.filter((x) => x.done));
 	const ungrouped = $derived(openItems.filter((x) => !x.subgroup));
@@ -95,8 +89,6 @@
 		if (e.key.toLowerCase() !== 'a' || !e.shiftKey) return;
 		if (isMac ? !e.metaKey || e.altKey : !e.ctrlKey || e.altKey) return;
 		e.preventDefault();
-		newItem = '';
-		newItemVideo = '';
 		addingItem = true;
 	}
 
@@ -162,7 +154,7 @@
 		if (item) void (progressView ? toggleProgressViewItem(item) : toggleItem(item));
 	}
 
-	async function progressProgressViewItem(item: TodoProgressItem) {
+	async function progressProgressViewItem(item: TodoItem) {
 		try {
 			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, {
 				method: 'PATCH',
@@ -177,7 +169,7 @@
 		}
 	}
 
-	async function deleteProgressViewItem(item: TodoProgressItem) {
+	async function deleteProgressViewItem(item: TodoItem) {
 		try {
 			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete item.');
@@ -270,6 +262,7 @@
 		try {
 			const res = await loading.track(fetch(`/api/todo/groups/${g.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete group.');
+			drafts.clear('task', newTaskDraftId(g.id));
 			confirmingGroup = null;
 			const wasActive = activeGroup === g.id;
 			await loadGroups();
@@ -282,22 +275,19 @@
 		}
 	}
 
-	async function addItem() {
-		if (!activeGroup || !newItem.trim()) return;
+	/** Creates the task from the new-task modal. The modal owns the draft:
+	 *  a null return keeps it open with the draft intact. */
+	async function createTask(text: string, video: string, photo: string | null): Promise<TodoItem | null> {
+		if (!activeGroup || !text.trim()) return null;
 		try {
 			const res = await loading.track(fetch(`/api/todo/groups/${activeGroup}/items`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: newItem, video: newItemVideo.trim() })
+				body: JSON.stringify({ content: text, video })
 			}));
 			const d = await res.json();
 			if (!res.ok) throw new Error(d?.error ?? 'Failed to add item.');
 			let item = d.item as TodoItem;
-			const photo = newItemPhoto;
-			newItem = '';
-			newItemVideo = '';
-			newItemPhoto = null;
-			addingItem = false;
 			items = [...items, item];
 			// The item exists now; the image needs its id. A failed upload keeps
 			// the task and says so instead of dropping the text too.
@@ -316,27 +306,11 @@
 					onError('Task saved, but the image could not be uploaded.');
 				}
 			}
+			return item;
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Failed to add item.');
+			return null;
 		}
-	}
-
-	async function pickItemPhoto(e: Event) {
-		const input = e.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
-		input.value = '';
-		if (!file) return;
-		try {
-			newItemPhoto = await fileToPhotoUrl(file);
-		} catch {
-			onError('Could not read the image.');
-		}
-	}
-
-	function autosizeItem() {
-		if (!itemField) return;
-		itemField.style.height = 'auto';
-		itemField.style.height = `${itemField.scrollHeight}px`;
 	}
 
 	async function toggleItem(item: TodoItem) {
@@ -677,13 +651,6 @@
 		if (renaming && renameField) renameField.focus();
 	});
 
-	$effect(() => {
-		void newItem;
-		if (addingItem && itemField) {
-			itemField.focus();
-			autosizeItem();
-		}
-	});
 </script>
 
 <svelte:window onkeydown={handleAddShortcut} />
@@ -979,11 +946,11 @@
 		item={pm}
 		mode="progress"
 		onClose={() => (menuProgressItem = null)}
-		onOpenDetails={() => void goto(`/admin/todo/task/${pm.id}`)}
-		onToggleUrgent={() => void toggleUrgent(pm)}
-		onToggleDone={() => requestDone(pm)}
-		onToggleProgress={() => void progressProgressViewItem(pm)}
-		onDelete={() => void deleteProgressViewItem(pm)}
+		onOpenDetails={(item) => void goto(`/admin/todo/task/${item.id}`)}
+		onToggleUrgent={(item) => void toggleUrgent(item)}
+		onToggleDone={requestDone}
+		onToggleProgress={(item) => void progressProgressViewItem(item)}
+		onDelete={(item) => void deleteProgressViewItem(item)}
 	/>
 {/if}
 
@@ -993,12 +960,12 @@
 		item={m}
 		mode="item"
 		onClose={() => (menuItem = null)}
-		onOpenDetails={() => void goto(`/admin/todo/task/${m.id}`)}
-		onToggleUrgent={() => void toggleUrgent(m)}
-		onToggleDone={() => requestDone(m)}
-		onToggleProgress={() => void progressItem(m)}
-		onEdit={() => openEdit(m)}
-		onDelete={() => (confirmingItem = m)}
+		onOpenDetails={(item) => void goto(`/admin/todo/task/${item.id}`)}
+		onToggleUrgent={(item) => void toggleUrgent(item)}
+		onToggleDone={requestDone}
+		onToggleProgress={(item) => void progressItem(item)}
+		onEdit={(item) => openEdit(item)}
+		onDelete={(item) => (confirmingItem = item)}
 	/>
 {/if}
 
@@ -1187,78 +1154,20 @@
 		<button
 			type="button"
 			class="flex min-h-11 w-full flex-1 items-center justify-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-sm font-medium whitespace-nowrap text-white"
-			onclick={() => { newItem = ''; newItemVideo = ''; newItemPhoto = null; addingItem = true; }}
+			onclick={() => (addingItem = true)}
 			aria-keyshortcuts={isMac ? 'Meta+Shift+A' : 'Control+Shift+A'}
-		><Plus class="h-4 w-4" /> Add<Kbd keys={addShortcutKeys} tone="dark" /></button>
+		><Plus class="h-4 w-4" /> Add{#if activeGroup && drafts.has('task', newTaskDraftId(activeGroup))}<DraftPill syncing={drafts.syncing('task', newTaskDraftId(activeGroup))} />{/if}<Kbd keys={addShortcutKeys} tone="dark" /></button>
 	</FixedBottomBar>
 {/if}
 
-{#if addingItem}
-	<div
-		class="fixed inset-0 z-50 grid place-items-center bg-stone-900/40 dark:bg-black/60 backdrop-blur-md p-4"
-		role="dialog"
-		aria-modal="true"
-		aria-label="New task"
-		tabindex="-1"
-		onclick={(e) => { if (e.target === e.currentTarget) addingItem = false; }}
-		onkeydown={(e) => { if (e.key === 'Escape') addingItem = false; }}
-		transition:fade={{ duration: motionMs(BACKDROP_MS) }}
-	>
-		<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-5 shadow-xl" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
-			<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">New task</h2>
-			<textarea
-				bind:this={itemField}
-				rows="3"
-				class="mt-3 max-h-[50dvh] min-h-24 w-full resize-none rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 text-base leading-snug text-stone-800 dark:text-stone-200 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-stone-400 dark:focus:border-stone-600"
-				placeholder="Describe the task… (#tags work anywhere)"
-				aria-label="Task text"
-				value={newItem}
-				oninput={(e) => { newItem = e.currentTarget.value; autosizeItem(); }}
-				onkeydown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void addItem(); }}
-			></textarea>
-			<label class="mt-3 block text-xs font-medium text-stone-500 dark:text-stone-400" for="new-task-video">YouTube URL (optional)</label>
-			<input
-				id="new-task-video"
-				class="mt-1 w-full rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3 text-base text-stone-800 dark:text-stone-200 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-stone-400 dark:focus:border-stone-600"
-				aria-label="YouTube URL"
-				value={newItemVideo}
-				oninput={(e) => (newItemVideo = e.currentTarget.value)}
-				onkeydown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void addItem(); }}
-				placeholder="https://www.youtube.com/watch?v=…"
-				inputmode="url"
-			/>
-			<div class="mt-3">
-				<span class="block text-xs font-medium text-stone-500 dark:text-stone-400">Image (optional)</span>
-				{#if newItemPhoto}
-					<div class="mt-1 flex items-start gap-2">
-						<img src={newItemPhoto} alt="" class="h-20 w-28 rounded-xl object-cover" />
-						<button
-							type="button"
-							class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-stone-400 dark:text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-rose-600 dark:hover:text-rose-400"
-							aria-label="Remove task image"
-							onclick={() => (newItemPhoto = null)}
-						><X class="h-4 w-4" /></button>
-					</div>
-				{:else}
-					<label class="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 dark:border-stone-800 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800">
-						<ImagePlus class="h-3.5 w-3.5" /> Choose image
-						<input type="file" accept="image/*" class="sr-only" onchange={pickItemPhoto} />
-					</label>
-				{/if}
-			</div>
-			<div class="mt-4 flex justify-end gap-2">
-				<button
-					type="button"
-					class="rounded-full border border-stone-200 dark:border-stone-800 px-4 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-					onclick={() => { addingItem = false; newItemPhoto = null; }}
-				>Cancel</button>
-				<button
-					type="button"
-					class="rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 dark:hover:bg-stone-600 disabled:opacity-50"
-					disabled={!newItem.trim()}
-					onclick={() => void addItem()}
-				>Create</button>
-			</div>
-		</div>
-	</div>
+{#if addingItem && activeGroup}
+	{@const taskGroup = groups.find((g) => g.id === activeGroup)}
+	{#if taskGroup}
+		<NewTaskModal
+			group={taskGroup}
+			{widthClass}
+			onClose={() => (addingItem = false)}
+			onCreate={createTask}
+		/>
+	{/if}
 {/if}

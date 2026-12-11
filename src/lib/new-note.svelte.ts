@@ -7,6 +7,7 @@ import { showToast } from '$lib/toast.svelte';
 import { invalidateTagChoices } from '$lib/tag-suggest';
 import { splitHashtags } from '$lib/hashtags';
 import { invalidate } from '$app/navigation';
+import { offlineNotes } from '$lib/offline-notes.svelte';
 
 const KEY = 'fermentario.newNoteDraft';
 
@@ -151,6 +152,7 @@ class NewNoteStore {
 			// The notes page load declares `app:notes`; invalidating it merges
 			// the fresh first page into the shared pager on any admin route.
 			void invalidate('app:notes');
+			void offlineNotes.refreshPack();
 		} catch (e) {
 			this.error = (e as Error)?.message ?? 'Failed to save note.';
 		} finally {

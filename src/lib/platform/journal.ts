@@ -108,11 +108,14 @@ export const SCHEMA = `
 	);
 `;
 
+export type NoteKind = 'note' | 'writing';
+
 export interface Note {
 	id: string;
 	/** Optional single-line title; empty when the note has none. */
 	title: string;
 	content: string;
+	kind: NoteKind;
 	created_at: number;
 	updated_at: number;
 	featured: boolean;
@@ -140,6 +143,7 @@ export interface NoteRow {
 	id: string;
 	title: string;
 	content: string;
+	kind: string;
 	created_at: number;
 	updated_at: number;
 	featured: number;
@@ -660,6 +664,7 @@ const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef
 	id: r.id,
 	title: r.title ?? '',
 	content: r.content,
+	kind: r.kind === 'writing' ? 'writing' : 'note',
 	created_at: r.created_at,
 	updated_at: r.updated_at,
 	featured: r.featured === 1,
@@ -1524,13 +1529,22 @@ export function createJournal(db: SqlDb) {
 		return map;
 	}
 
-	function createNote(content: string, createdAt: number, cover?: { bytes: Uint8Array; mime: string }, rawContent = content, icon = ''): Note {
+	function createNote(
+		content: string,
+		createdAt: number,
+		cover?: { bytes: Uint8Array; mime: string },
+		rawContent = content,
+		icon = '',
+		kind: NoteKind = 'note',
+		title = ''
+	): Note {
 		const id = crypto.randomUUID();
 		const now = createdAt;
 		const coverId = cover ? crypto.randomUUID() : null;
+		const cleanTitle = title.replace(/\s+/g, ' ').trim().slice(0, 120);
 		db.transaction(() => {
-			db.prepare('INSERT INTO notes (id, content, raw_content, created_at, updated_at, icon) VALUES (?, ?, ?, ?, ?, ?)').run(
-				id, content, rawContent, now, now, icon
+			db.prepare('INSERT INTO notes (id, title, content, raw_content, created_at, updated_at, icon, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+				id, cleanTitle, content, rawContent, now, now, icon, kind
 			);
 			db.prepare('INSERT INTO notes_fts (content, note_id) VALUES (?, ?)').run(content, id);
 			if (cover && coverId) {
@@ -1539,7 +1553,7 @@ export function createJournal(db: SqlDb) {
 				);
 			}
 		});
-		return { id, title: '', content, rawContent, icon, created_at: now, updated_at: now, featured: false, important: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
+		return { id, title: cleanTitle, content, rawContent, icon, created_at: now, updated_at: now, kind, featured: false, important: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
 	}
 
 	function deleteNote(id: string): boolean {
@@ -1703,10 +1717,11 @@ export function createJournal(db: SqlDb) {
 	 *  variant joins note_tags, so every page of a tag view is filtered on the
 	 *  server and the client only ever appends matching notes. */
 	function listNotesPage(
-		opts: { limit?: number; before?: number | null; beforeId?: string | null; tag?: string | null; featured?: 'only' | 'exclude'; published?: 'only' | 'exclude'; important?: 'only' | 'exclude' } = {}
+		opts: { limit?: number; before?: number | null; beforeId?: string | null; tag?: string | null; kind?: NoteKind; featured?: 'only' | 'exclude'; published?: 'only' | 'exclude'; important?: 'only' | 'exclude' } = {}
 	): NotePage {
 		const limit = Math.max(1, Math.min(100, Math.trunc(opts.limit ?? 50)));
 		const tag = opts.tag?.trim().toLowerCase() || null;
+		const kindSql = opts.kind ? ' AND n.kind = ?' : '';
 		const featuredSql = opts.featured === 'only' ? ' AND n.featured = 1' : opts.featured === 'exclude' ? ' AND n.featured = 0' : '';
 		const publishedSql = opts.published === 'only' ? ' AND n.published = 1' : opts.published === 'exclude' ? ' AND n.published = 0' : '';
 		const importantSql = opts.important === 'only' ? ' AND n.important = 1' : opts.important === 'exclude' ? ' AND n.important = 0' : '';
@@ -1718,13 +1733,14 @@ export function createJournal(db: SqlDb) {
 		const params: SqlValue[] = [];
 		let sql: string;
 		if (tag) {
-			sql = `SELECT n.* FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?${featuredSql}${publishedSql}${importantSql}${cursorSql}
+			sql = `SELECT n.* FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?${kindSql}${featuredSql}${publishedSql}${importantSql}${cursorSql}
 				ORDER BY n.created_at DESC, n.id DESC LIMIT ?`;
 			params.push(tag);
 		} else {
-			sql = `SELECT n.* FROM notes n WHERE 1 = 1${featuredSql}${publishedSql}${importantSql}${cursorSql}
+			sql = `SELECT n.* FROM notes n WHERE 1 = 1${kindSql}${featuredSql}${publishedSql}${importantSql}${cursorSql}
 				ORDER BY n.created_at DESC, n.id DESC LIMIT ?`;
 		}
+		if (opts.kind) params.push(opts.kind);
 		if (useCursor) params.push(opts.before as number, opts.before as number, opts.beforeId as string);
 		params.push(limit + 1);
 

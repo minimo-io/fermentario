@@ -49,6 +49,8 @@ import { speakText, type SpeechLang } from '$lib/speech';
 import type { RestorePhase } from '$lib/components/RestoreOverlay.svelte';
 import { drafts } from '$lib/drafts.svelte';
 import { urgentTasks } from '$lib/urgent-tasks.svelte';
+import { connectivity } from '$lib/connectivity.svelte';
+import { offlineNotes } from '$lib/offline-notes.svelte';
 
 	// The market rail belongs to the section views. Heatmaps, tags, a single
 	// note or task and Diagnostics open without investment numbers.
@@ -96,6 +98,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	pager.featured = 'exclude';
 	let notes = $derived(pager.notes);
 	let featured = $state<Note[]>([]);
+	let featuredOffline = $state(false);
 	type Props = { data: { adminConfig: AdminConfig; journalId: string }; children: Snippet };
 	let { data, children }: Props = $props();
 	// The draft store must know its journal before any child renders, so the
@@ -174,6 +177,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	let restoreName = $state('');
 	let restorePhase = $state<RestorePhase | null>(null);
 	let restoreError = $state('');
+	let restoreWarning = $state('');
 	let restoreElapsed = $state(0);
 	let restoreTimer: ReturnType<typeof setInterval> | undefined;
 	type RestoreCounts = {
@@ -191,6 +195,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	function closeRestore() {
 		restorePhase = null;
 		restoreError = '';
+		restoreWarning = '';
 		restoreName = '';
 	}
 
@@ -231,24 +236,32 @@ function saveConfig(p: Partial<LangConfig>) {
 		};
 	});
 
-	async function runRestore(file: File) {
+	async function runRestoreRequest(
+		name: string,
+		initialPhase: RestorePhase,
+		sendRequest: () => Promise<Response>
+	) {
 		showSettings = false;
 		if (!page.url.pathname.startsWith('/admin/notes')) void goto('/admin/notes');
-		restoreName = file.name;
+		restoreName = name;
 		restoreError = '';
-		restorePhase = 'uploading';
+		restoreWarning = '';
+		restorePhase = initialPhase;
 		const started = Date.now();
 		restoreElapsed = 0;
 		restoreTimer = setInterval(() => (restoreElapsed = Math.floor((Date.now() - started) / 1000)), 1000);
 		try {
-			const body = new FormData();
-			body.append('file', file);
-			const res = await fetch('/api/import', { method: 'POST', body });
+			const res = await sendRequest();
+			if (!res.ok) {
+				const data = (await res.json().catch(() => null)) as { error?: string } | null;
+				throw new Error(data?.error ?? 'Restore failed.');
+			}
 			if (!res.body) throw new Error('The server did not answer.');
 			const reader = res.body.getReader();
 			const decoder = new TextDecoder();
 			let buffer = '';
 			let counts: RestoreCounts | null = null;
+			let completed = false;
 			for (;;) {
 				const { done, value } = await reader.read();
 				if (done) break;
@@ -263,23 +276,28 @@ function saveConfig(p: Partial<LangConfig>) {
 							error?: string;
 							done?: boolean;
 							counts?: RestoreCounts;
+							warning?: string;
 						};
+						if (d.error) throw new Error(String(d.error));
 						if (d.phase) restorePhase = d.phase;
-						else if (d.error) throw new Error(String(d.error));
-						else if (d.done) {
+						if (d.warning) restoreWarning = String(d.warning);
+						if (d.done) {
 							restorePhase = 'done';
 							counts = d.counts ?? null;
+							completed = true;
 						}
 					}
 				}
 			}
+			if (!completed) throw new Error('The server stopped before the restore finished.');
 			pager.reset();
 			await invalidate('app:notes');
 			await tagColors.reload();
 			invalidateTagChoices();
+			const summary = `Journal restored — ${counts?.notes ?? 0} notes, ${counts?.todoItems ?? 0} tasks, ${counts?.principles ?? 0} principles, ${counts?.holdings ?? 0} holdings, ${counts?.goals ?? 0} goals, ${counts?.stocks ?? 0} stock items, ${counts?.books ?? 0} books.`;
 			showToast(
-				`Journal restored — ${counts?.notes ?? 0} notes, ${counts?.todoItems ?? 0} tasks, ${counts?.principles ?? 0} principles, ${counts?.holdings ?? 0} holdings, ${counts?.goals ?? 0} goals, ${counts?.stocks ?? 0} stock items, ${counts?.books ?? 0} books.`,
-				'success'
+				restoreWarning ? `${summary} ${restoreWarning}` : summary,
+				restoreWarning ? 'error' : 'success'
 			);
 			setTimeout(closeRestore, 2500);
 		} catch (e) {
@@ -288,6 +306,22 @@ function saveConfig(p: Partial<LangConfig>) {
 			clearInterval(restoreTimer);
 			restoreTimer = undefined;
 		}
+	}
+
+	function runRestore(file: File) {
+		const body = new FormData();
+		body.append('file', file);
+		void runRestoreRequest(file.name, 'uploading', () =>
+			fetch('/api/import', { method: 'POST', body })
+		);
+	}
+
+	function runListedBackupRestore(backupName: string) {
+		void runRestoreRequest(backupName, 'validating', () =>
+			fetch(`/api/database/backups/${encodeURIComponent(backupName)}/restore`, {
+				method: 'POST'
+			})
+		);
 	}
 	// The notes route load owns the first page. Merge it here, in the layout
 	// that owns the pager, instead of exposing a pager method through the
@@ -307,7 +341,6 @@ function saveConfig(p: Partial<LangConfig>) {
 	});
 
 	$effect(() => {
-		void loadFeatured();
 		void tagColors.load();
 		void loadHoldings();
 		// The strip owns its own 60-second reload and goal alerts, so the
@@ -316,6 +349,17 @@ function saveConfig(p: Partial<LangConfig>) {
 		void nostrAccount.load();
 		void timeTracker.load();
 		miniApps.loadUsage();
+	});
+
+	$effect(() => {
+		if (!connectivity.initialized) return;
+		void connectivity.online;
+		const sloganIds = adminConfig.links.filter((link) => link.kind === 'note').map((link) => link.id);
+		const mantraId = adminConfig.mantraNoteId;
+		void (async () => {
+			await offlineNotes.activate(data.journalId, sloganIds, mantraId);
+			await loadFeatured();
+		})();
 	});
 
 	// The backup runs on page load when an account exists, and the moment one is
@@ -379,10 +423,16 @@ function saveConfig(p: Partial<LangConfig>) {
 
 	async function loadFeatured() {
 		try {
-			const d = await (await loading.track(fetch('/api/notes?limit=100&featured=only&includeHighlights=1'))).json();
+			const res = await loading.track(fetch('/api/notes?limit=100&featured=only&includeHighlights=1'));
+			if (!res.ok) throw new Error('Failed to load featured notes.');
+			const d = await res.json();
 			featured = Array.isArray(d.notes) ? d.notes : [];
-		} catch {
-			showToast('Failed to load featured notes.');
+			featuredOffline = false;
+			void offlineNotes.sync(featured);
+		} catch (e) {
+			featured = await offlineNotes.getNotes('featured', data.journalId);
+			featuredOffline = true;
+			if (connectivity.online) showToast((e as Error)?.message ?? 'Failed to load featured notes.');
 		}
 	}
 
@@ -406,6 +456,7 @@ function saveConfig(p: Partial<LangConfig>) {
 				featured = featured.filter((f) => f.id !== saved.id);
 				pager.prepend(saved);
 			}
+			void offlineNotes.refreshPack();
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update note.');
 		}
@@ -426,6 +477,7 @@ function saveConfig(p: Partial<LangConfig>) {
 			else pager.patch(saved);
 			featured = featured.map((f) => (f.id === saved.id ? saved : f));
 			showToast(saved.published ? 'Note published.' : 'Note unpublished.', 'success');
+			void offlineNotes.saveCopy(saved);
 			void invalidate('app:notes');
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to update note.');
@@ -449,6 +501,7 @@ function saveConfig(p: Partial<LangConfig>) {
 		}
 		featured = featured.map((item) => item.id === saved.id ? saved : item);
 		showToast(saved.important ? 'Note marked important.' : 'Importance removed.', 'success');
+		void offlineNotes.saveCopy(saved);
 		void invalidate('app:notes');
 		return saved;
 	}
@@ -464,11 +517,13 @@ function saveConfig(p: Partial<LangConfig>) {
 		const saved = d.note as Note;
 		pager.patch(saved);
 		featured = featured.map((f) => (f.id === saved.id ? saved : f));
+		void offlineNotes.saveCopy(saved);
 	}
 
 	function handleCover(n: Note, coverId: string | null) {
 		pager.patch({ ...n, coverId });
 		featured = featured.map((f) => (f.id === n.id ? { ...f, coverId } : f));
+		void offlineNotes.saveCopy({ ...n, coverId });
 	}
 
 	let holdings = $state<HoldingsSummary | null>(null);
@@ -685,11 +740,15 @@ function saveConfig(p: Partial<LangConfig>) {
 	function handleDelete(id: string) {
 		drafts.clear('note', id);
 		loading.track(fetch(`/api/notes/${id}`, { method: 'DELETE' }))
-			.then((r) => r.json())
+			.then((r) => {
+				if (!r.ok) throw new Error('Failed to delete note.');
+				return r.json();
+			})
 			.then(() => {
 				pager.remove(id);
 				pager.comments = pager.comments.filter((c) => c.note_id !== id);
 				featured = featured.filter((f) => f.id !== id);
+				void offlineNotes.removeNote(id);
 			})
 			.catch((e) => showToast((e as Error)?.message ?? 'Failed to delete note.'));
 	}
@@ -710,6 +769,8 @@ function saveConfig(p: Partial<LangConfig>) {
 			featured = featured.map((f) =>
 				f.id === noteId ? { ...f, tags: (f.tags ?? []).filter((t) => t !== tag) } : f
 			);
+			const saved = pager.notes.find((item) => item.id === noteId) ?? featured.find((item) => item.id === noteId);
+			if (saved) void offlineNotes.saveCopy(saved);
 		} catch (e) {
 			showToast((e as Error)?.message ?? 'Failed to remove the tag.');
 		}
@@ -736,6 +797,8 @@ function saveConfig(p: Partial<LangConfig>) {
 		featured = featured
 			.map((f) => (f.id === note.id ? note : f))
 			.sort((a, b) => b.created_at - a.created_at);
+		void offlineNotes.saveCopy(note);
+		void offlineNotes.refreshPack();
 		invalidateTagChoices();
 		return note;
 	}
@@ -751,6 +814,7 @@ function saveConfig(p: Partial<LangConfig>) {
 		const saved = d.note as Note;
 		pager.patch(saved);
 		featured = featured.map((item) => item.id === saved.id ? saved : item);
+		void offlineNotes.saveCopy(saved);
 	}
 
 	function changeCommentCount(id: string, delta: number) {
@@ -768,16 +832,22 @@ function saveConfig(p: Partial<LangConfig>) {
 			onCommentAdded(note, comment) {
 				pager.comments = [comment, ...pager.comments.filter((c) => c.id !== comment.id)];
 				changeCommentCount(note.id, 1);
+				void offlineNotes.addComment(note.id, comment);
 			},
 			onCommentEdited(comment) {
 				pager.comments = pager.comments.map((c) => c.id === comment.id ? comment : c);
+				void offlineNotes.editComment(comment.note_id, comment);
 			},
 			onCommentDeleted(noteId, commentId) {
 				pager.comments = pager.comments.filter((c) => c.id !== commentId);
 				changeCommentCount(noteId, -1);
+				void offlineNotes.deleteComment(noteId, commentId);
 			},
 			get featured() {
 				return featured;
+			},
+			get featuredOffline() {
+				return featuredOffline;
 			},
 			get notes() {
 				return notes;
@@ -1048,6 +1118,7 @@ function saveConfig(p: Partial<LangConfig>) {
 				onSections={(ids) => saveConfig({ sections: ids })}
 				onTheme={(t) => saveConfig({ theme: t })}
 				onRestoreStart={runRestore}
+				onRestoreBackupStart={runListedBackupRestore}
 			/>
 		{/if}
 

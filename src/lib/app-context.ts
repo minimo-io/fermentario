@@ -13,6 +13,7 @@ export interface NotesContext {
 	onCommentDeleted: (noteId: string, commentId: string) => void;
 	refreshTimeline: () => Promise<void>;
 	featured: Note[];
+	featuredOffline: boolean;
 	notes: Note[];
 	hasMore: boolean;
 	loadingMore: boolean;

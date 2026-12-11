@@ -1,4 +1,4 @@
-import type { LinkRef } from './platform/journal';
+import type { LinkRef, NoteKind } from './platform/journal';
 export type {
 	Book,
 	BookNote,
@@ -23,7 +23,9 @@ export type {
 	TradingStripItem,
 	TradingStripTotals,
 	TradingMoneyTriple,
-	TradingQuotePoint
+	TradingQuotePoint,
+	NoteCursor,
+	NoteKind
 } from './platform/journal';
 
 export interface Note {
@@ -31,6 +33,7 @@ export interface Note {
 	/** Optional single-line title; empty or missing when none. */
 	title?: string;
 	content: string;
+	kind: NoteKind;
 	created_at: number;
 	updated_at: number;
 	tags?: string[];

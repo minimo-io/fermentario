@@ -25,6 +25,7 @@ const BACKUPS_DIR = resolve(DATA_DIR, 'backups');
 const JOURNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SETTINGS_KEY = (id: string) => `database_backups:${id}:settings`;
 const LAST_AUTOMATIC_KEY = (id: string) => `database_backups:${id}:last_automatic`;
+const RESTORED_BACKUPS_KEY = (id: string) => `database_backups:${id}:restored`;
 
 function directoryFor(journalId: string): string {
 	if (!JOURNAL_ID.test(journalId)) throw new Error('Invalid journal ID.');
@@ -68,6 +69,29 @@ function listAll(directory: string): DatabaseBackup[] {
 		.sort((a, b) => b.createdAt - a.createdAt || b.name.localeCompare(a.name));
 }
 
+function restoredBackupNames(journalId: string, existingNames?: Set<string>): Set<string> {
+	const key = RESTORED_BACKUPS_KEY(journalId);
+	const raw = getMeta(key);
+	if (!raw) return new Set();
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return new Set();
+		const names = new Set(
+			parsed.filter(
+				(value): value is string =>
+					typeof value === 'string' &&
+					/^[a-zA-Z0-9._-]+\.db$/.test(value) &&
+					(!existingNames || existingNames.has(value))
+			)
+		);
+		if (names.size !== parsed.length) setMeta(key, JSON.stringify([...names]));
+		return names;
+	} catch {
+		setMeta(key, '[]');
+		return new Set();
+	}
+}
+
 export function getDatabaseBackupSettings(journalId: string): DatabaseBackupSettings {
 	const raw = getMeta(SETTINGS_KEY(journalId));
 	if (!raw) return { ...DEFAULT_DATABASE_BACKUP_SETTINGS };
@@ -103,7 +127,19 @@ export function listDatabaseBackups(
 	limit = BACKUP_LIST_LIMIT
 ): DatabaseBackup[] {
 	const safeLimit = Math.max(1, Math.min(BACKUP_LIST_LIMIT, Math.trunc(limit)));
-	return listAll(directoryFor(journalId)).slice(0, safeLimit);
+	const all = listAll(directoryFor(journalId));
+	const restoredNames = restoredBackupNames(journalId, new Set(all.map((backup) => backup.name)));
+	return all
+		.slice(0, safeLimit)
+		.map((backup) => ({ ...backup, usedOnceToRestore: restoredNames.has(backup.name) }));
+}
+
+/** Record that an existing backup restored its own journal. */
+export function markDatabaseBackupUsedOnceToRestore(journalId: string, name: string): void {
+	if (!findDatabaseBackup(journalId, name)) throw new Error('Backup not found.');
+	const restoredNames = restoredBackupNames(journalId);
+	restoredNames.add(name);
+	setMeta(RESTORED_BACKUPS_KEY(journalId), JSON.stringify([...restoredNames]));
 }
 
 export function pruneDatabaseBackups(
@@ -118,6 +154,8 @@ export function pruneDatabaseBackups(
 	for (const backup of listAll(directory).slice(limit)) {
 		rmSync(resolve(directory, backup.name), { force: true });
 	}
+	const existingNames = new Set(listAll(directory).map((backup) => backup.name));
+	restoredBackupNames(journalId, existingNames);
 }
 
 export function createDatabaseBackup(

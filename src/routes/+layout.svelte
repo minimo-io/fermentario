@@ -17,12 +17,15 @@
 	import { newNote } from '$lib/new-note.svelte';
 	import { devNetwork } from '$lib/dev-network.svelte';
 	import DevNetworkModal from '$lib/components/DevNetworkModal.svelte';
-	import VaultModal from '$lib/components/VaultModal.svelte';
-	import { vault } from '$lib/vault.svelte';
+import VaultModal from '$lib/components/VaultModal.svelte';
+import OfflineInfoModal from '$lib/components/OfflineInfoModal.svelte';
+import { vault } from '$lib/vault.svelte';
 	import LockScreen from '$lib/components/LockScreen.svelte';
 	import { screenLock } from '$lib/screen-lock.svelte';
 	import { applyStoredTheme, watchSystemTheme } from '$lib/theme';
-	import { connectivity } from '$lib/connectivity.svelte';
+import { connectivity } from '$lib/connectivity.svelte';
+import { offlineNotes } from '$lib/offline-notes.svelte';
+let showOfflineInfo = $state(false);
 	let { children } = $props();
 
 	/** The EPUB reader owns the whole viewport: no global button over it. */
@@ -118,6 +121,7 @@
 	// preference while the user keeps the `system` choice.
 	onMount(() => {
 		connectivity.init();
+		void offlineNotes.initialize();
 		screenLock.init();
 		applyStoredTheme();
 		newNote.loadDraft();
@@ -158,9 +162,17 @@
 <div inert={screenLock.locked}>
 	{@render children()}
 	{#if connectivity.initialized && !connectivity.online}
-		<div class="fixed inset-x-0 top-0 z-[90] border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
-			Offline · saved app available; changes that need the server are paused.
+		<div class="fixed inset-x-0 top-0 z-[90] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
+			<span>Offline · saved app available; changes that need the server are paused.</span>
+			<button
+				type="button"
+				class="underline decoration-amber-700/50 underline-offset-2 hover:decoration-current"
+				onclick={() => (showOfflineInfo = true)}
+			>What’s available offline?</button>
 		</div>
+	{/if}
+	{#if showOfflineInfo}
+		<OfflineInfoModal onClose={() => (showOfflineInfo = false)} />
 	{/if}
 	<NewNoteModal />
 	{#if miniApps.agentChatMounted}

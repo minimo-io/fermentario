@@ -183,8 +183,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 59) {
-		console.error('The legacy import did not register an active v59 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 60) {
+		console.error('The legacy import did not register an active v60 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -277,13 +277,15 @@ async function detailPage(name, path, backLabel) {
 	);
 }
 
-// Database backups are local snapshots. Exercise listing, downloading, the
-// opt-in scheduler and bounded retention against this disposable fixture.
+// Database backups are local snapshots. Exercise listing, downloading,
+// restoring, the opt-in scheduler and bounded retention against this disposable
+// fixture.
 const backupSummary = (body) => ({
 	settings: body.settings,
 	lastAutomaticBackupAt: body.lastAutomaticBackupAt > 0,
 	backups: body.backups.map((backup) => ({
 		kind: backup.kind,
+		usedOnceToRestore: backup.usedOnceToRestore === true,
 		hasBytes: backup.sizeBytes > 0
 	}))
 });
@@ -301,6 +303,22 @@ must(
 	'200 with automatic backups off, five-file retention and private backup metadata'
 );
 results.at(-1)[1].body = backupSummary(initialBackupState.body);
+
+const restoreProbe = await api(
+	'POST /api/notes backup restore probe',
+	'/api/notes',
+	json({ content: 'Backup restore probe saved before snapshot.' })
+);
+must(
+	'POST /api/notes backup restore probe',
+	restoreProbe,
+	(r) => r.status === 201 && Boolean(r.body.note?.id),
+	'201 with a note to verify the selected backup contents'
+);
+const restoreProbeId = restoreProbe.body.note.id;
+volatile.add(restoreProbeId);
+volatile.add(restoreProbe.body.note.created_at);
+volatile.add(restoreProbe.body.note.updated_at);
 
 const manualBackup = await api('POST /api/database/backups', '/api/database/backups', { method: 'POST' });
 must(
@@ -337,6 +355,101 @@ if (manualDownload.status !== 200 || manualBackupCheck !== 'ok') {
 	stop();
 	process.exit(1);
 }
+
+const restoreProbeChanged = await api(
+	'PATCH /api/notes backup restore probe after snapshot',
+	`/api/notes/${restoreProbeId}`,
+	json({ content: 'Backup restore probe changed after snapshot.' }, 'PATCH')
+);
+must(
+	'PATCH /api/notes backup restore probe after snapshot',
+	restoreProbeChanged,
+	(r) => r.status === 200 && r.body.note?.content === 'Backup restore probe changed after snapshot.',
+	'200 with the post-snapshot note value'
+);
+volatile.add(restoreProbeChanged.body.note.updated_at);
+
+const restoreName = manualBackup.body.created.name;
+const restorePath = `/api/database/backups/${encodeURIComponent(restoreName)}/restore`;
+const restoreResponse = await fetch(`${base}${restorePath}`, { method: 'POST' });
+const restoreText = await restoreResponse.text();
+const restoreEvents = restoreText
+	.split(/\r?\n\r?\n/)
+	.flatMap((event) =>
+		event
+			.split(/\r?\n/)
+			.filter((line) => line.startsWith('data: '))
+			.map((line) => JSON.parse(line.slice(6)))
+	);
+const restorePhases = restoreEvents.flatMap((event) => (event.phase ? [event.phase] : []));
+const restoreDone = restoreEvents.find((event) => event.done);
+const restoreError = restoreEvents.find((event) => event.error)?.error ?? null;
+const listedBackupRestore = {
+	status: restoreResponse.status,
+	body: { phases: restorePhases, done: Boolean(restoreDone), error: restoreError }
+};
+results.push(['POST /api/database/backups/{name}/restore', listedBackupRestore]);
+must(
+	'POST /api/database/backups/{name}/restore',
+	listedBackupRestore,
+	(r) => r.status === 200 && r.body.done && !r.body.error &&
+		r.body.phases.includes('validating') &&
+		r.body.phases.includes('replacing') &&
+		r.body.phases.includes('search') &&
+		r.body.phases.includes('finishing'),
+	'200 with validation, replacement, search and finish events'
+);
+
+const restoredProbe = await api(
+	'GET /api/notes/[restoreProbeId] after listed backup restore',
+	`/api/notes/${restoreProbeId}`
+);
+must(
+	'GET /api/notes/[restoreProbeId] after listed backup restore',
+	restoredProbe,
+	(r) => r.status === 200 && r.body.note?.content === 'Backup restore probe saved before snapshot.',
+	'the note content from the selected snapshot'
+);
+
+const restoredBackupState = await api(
+	'GET /api/database/backups after listed restore',
+	'/api/database/backups'
+);
+must(
+	'GET /api/database/backups after listed restore',
+	restoredBackupState,
+	(r) =>
+		r.status === 200 &&
+		r.body.backups?.some(
+			(backup) => backup.name === restoreName && backup.usedOnceToRestore === true
+		),
+	'the selected backup marked as used once to restore'
+);
+results.at(-1)[1].body = backupSummary(restoredBackupState.body);
+
+const missingListedBackup = await api(
+	'POST /api/database/backups missing restore',
+	'/api/database/backups/missing-for-smoke.db/restore',
+	{ method: 'POST' }
+);
+must(
+	'POST /api/database/backups missing restore',
+	missingListedBackup,
+	(r) => r.status === 404,
+	'404 without opening a file outside the active journal backup directory'
+);
+
+const removedRestoreProbe = await api(
+	'DELETE /api/notes/[restoreProbeId] after listed backup restore',
+	`/api/notes/${restoreProbeId}`,
+	{ method: 'DELETE' }
+);
+must(
+	'DELETE /api/notes/[restoreProbeId] after listed backup restore',
+	removedRestoreProbe,
+	(r) => r.status === 200 && r.body.ok === true,
+	'200 after removing the disposable smoke note'
+);
 
 const invalidBackupSettings = await api(
 	'PATCH /api/database/backups invalid retention',
@@ -587,6 +700,7 @@ const created = await api(
 	json({ content: 'Smoke test note about kayaking #garden', created_at: 1741089500000, photo: TINY_COVER })
 );
 must('POST /api/notes', created, (r) => r.status === 201 && !!r.body.note?.coverId, '201 with a note and cover');
+must('POST /api/notes default kind', created, (r) => r.body.note?.kind === 'note', 'default the note kind to note');
 const id = created.body.note.id;
 volatile.add(id);
 volatile.add(created.body.note.coverId);
@@ -594,6 +708,86 @@ volatile.add(created.body.note.created_at);
 volatile.add(created.body.note.updated_at);
 const createdCover = await fetch(`${base}/api/notes/photos/${created.body.note.coverId}`);
 must('GET new note cover', { status: createdCover.status, body: Buffer.from(await createdCover.arrayBuffer()) }, (r) => r.status === 200 && r.body.equals(Buffer.from(TINY_COVER.split(',')[1], 'base64')), '200 with the original image bytes');
+
+const invalidNoteKind = await api(
+	'POST /api/notes invalid kind',
+	'/api/notes',
+	json({ kind: 'task', content: 'Invalid kind must not create a note' })
+);
+must('POST /api/notes invalid kind', invalidNoteKind, (r) => r.status === 400, '400 for an unsupported note kind');
+
+const firstWritingParagraph = 'A'.repeat(130);
+const writingCreated = await api(
+	'POST /api/notes writing without title',
+	'/api/notes',
+	json({ kind: 'writing', content: `${firstWritingParagraph}\n\nA second paragraph with more detail.`, created_at: 1741089501000 })
+);
+must(
+	'POST /api/notes writing without title',
+	writingCreated,
+	(r) =>
+		r.status === 201 &&
+		r.body.note?.kind === 'writing' &&
+		r.body.note?.title === `${'A'.repeat(59)}…` &&
+		r.body.note?.content.includes('A second paragraph'),
+	'create a writing note with a concise 60-character first-paragraph title'
+);
+const writingNoteId = writingCreated.body.note.id;
+volatile.add(writingNoteId);
+volatile.add(writingCreated.body.note.created_at);
+volatile.add(writingCreated.body.note.updated_at);
+results.at(-1)[1].body = {
+	note: {
+		kind: writingCreated.body.note.kind,
+		title: writingCreated.body.note.title ?? ''
+	}
+};
+
+const titledWritingCreated = await api(
+	'POST /api/notes writing with title',
+	'/api/notes',
+	json({ kind: 'writing', title: 'A named idea', content: 'The complete idea text.', created_at: 1741089502000 })
+);
+must(
+	'POST /api/notes writing with title',
+	titledWritingCreated,
+	(r) => r.status === 201 && r.body.note?.kind === 'writing' && r.body.note?.title === 'A named idea',
+	'keep an explicit writing-note title'
+);
+const titledWritingId = titledWritingCreated.body.note.id;
+volatile.add(titledWritingId);
+volatile.add(titledWritingCreated.body.note.created_at);
+volatile.add(titledWritingCreated.body.note.updated_at);
+results.at(-1)[1].body = { note: { kind: titledWritingCreated.body.note.kind, title: titledWritingCreated.body.note.title } };
+
+const writingList = await api('GET /api/notes?kind=writing', '/api/notes?kind=writing&limit=100');
+must(
+	'GET /api/notes?kind=writing',
+	writingList,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.length === 2 &&
+		r.body.notes.every((note) => note.kind === 'writing') &&
+		r.body.notes.some((note) => note.id === writingNoteId),
+	'return only writing notes'
+);
+const regularList = await api('GET /api/notes?kind=note', '/api/notes?kind=note&limit=100');
+must(
+	'GET /api/notes?kind=note',
+	regularList,
+	(r) => r.status === 200 && r.body.notes?.every((note) => note.kind === 'note'),
+	'return only regular notes'
+);
+const writingTimeline = await api(
+	'GET /api/notes timeline includes writing',
+	'/api/notes?view=timeline&featured=exclude&limit=100'
+);
+must(
+	'GET /api/notes timeline includes writing',
+	writingTimeline,
+	(r) => r.status === 200 && r.body.notes?.some((note) => note.id === writingNoteId && note.kind === 'writing'),
+	'include writing notes in the private note timeline'
+);
 
 const edited = await api(
 	'PATCH /api/notes/[id]',
@@ -1054,6 +1248,29 @@ volatile.add(itemId);
 volatile.add(item.body.item.created_at);
 volatile.add(item.body.item.updated_at);
 await detailPage('page:/admin/todo/[id]', `/admin/todo/${itemId}`, 'Back');
+
+// A new-task draft has no task row yet, so it keys on the destination group.
+const newTaskDraftPayload = {
+	journalId: journalForDraft.journal.id,
+	kind: 'task',
+	itemId: `new:${groupId}`,
+	base: { text: '', video: '', group: groupId },
+	values: { text: 'Draft task #trip', video: '', group: groupId },
+	expectedVersion: null,
+	device: 'smoke-device'
+};
+const newTaskDraftRes = await fetch(`${base}/api/drafts`, json(newTaskDraftPayload, 'PUT'));
+if (newTaskDraftRes.status !== 200) throw new Error(`New-task draft creation failed: ${newTaskDraftRes.status}`);
+const { version: newTaskDraftVersion } = await newTaskDraftRes.json();
+const newTaskDraftList = await (await fetch(`${base}/api/drafts`)).json();
+const listedNewTaskDraft = newTaskDraftList.drafts.find(
+	(draft) => draft.kind === 'task' && draft.itemId === `new:${groupId}` && draft.version === newTaskDraftVersion
+);
+if (!listedNewTaskDraft) throw new Error('New-task draft was not returned');
+const badNewTaskDraftRes = await fetch(`${base}/api/drafts`, json({ ...newTaskDraftPayload, itemId: 'new:does-not-exist' }, 'PUT'));
+if (badNewTaskDraftRes.status !== 404) throw new Error(`New-task draft for a missing group was not rejected: ${badNewTaskDraftRes.status}`);
+const clearedNewTaskDraftRes = await fetch(`${base}/api/drafts`, json({ ...newTaskDraftPayload, expectedVersion: newTaskDraftVersion }, 'DELETE'));
+if (clearedNewTaskDraftRes.status !== 200) throw new Error(`New-task draft deletion failed: ${clearedNewTaskDraftRes.status}`);
 
 const itemVideo = await api(
 	'PATCH /api/todo/items/[id] video',
@@ -2757,6 +2974,7 @@ try {
 	exportCheck = {
 		quickCheck: d.pragma('quick_check', { simple: true }),
 		notes: count('notes'),
+		writingNotes: d.prepare("SELECT COUNT(*) AS c FROM notes WHERE kind = 'writing'").get().c,
 		noteHighlights: count('note_highlights'),
 		fts: count('notes_fts'),
 		featured: d.prepare('SELECT COUNT(*) AS c FROM notes WHERE featured = 1').get().c,
@@ -2875,6 +3093,17 @@ for (const highlight of restoredHighlights.body.highlights ?? []) {
 	volatile.add(highlight.created_at);
 }
 must('GET /api/notes/[id]/highlights after restore', restoredHighlights, (r) => r.status === 200 && r.body.highlights?.some((h) => h.quote === 'kayaking'), 'the saved note highlight');
+
+const restoredWritingNote = await api(
+	'GET /api/notes/[writingId] after restore',
+	`/api/notes/${writingNoteId}`
+);
+must(
+	'GET /api/notes/[writingId] after restore',
+	restoredWritingNote,
+	(r) => r.status === 200 && r.body.note?.kind === 'writing' && r.body.note?.title === `${'A'.repeat(59)}…`,
+	'restore the writing type and concise generated title'
+);
 
 const restoredTelegram = await api('GET /api/config/telegram after restore', '/api/config/telegram');
 must('GET /api/config/telegram after restore', restoredTelegram, (r) => r.status === 200 && r.body.configured && !r.body.enabled && r.body.sendTime === '09:30', 'saved Telegram configuration without exposing credentials');

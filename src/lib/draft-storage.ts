@@ -36,6 +36,12 @@ export function draftKey(kind: DraftKind, itemId: string): string {
 	return `${kind}:${itemId}`;
 }
 
+/** A new task has no item id yet. Its draft lives under this synthetic id,
+ *  one per destination group, so every device shares the same draft. */
+export function newTaskDraftId(groupId: string): string {
+	return `new:${groupId}`;
+}
+
 function storageKey(journalId: string, kind: DraftKind, itemId: string): string {
 	return `${PREFIX}${encodeURIComponent(journalId)}:${kind}:${encodeURIComponent(itemId)}`;
 }

@@ -11,11 +11,13 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import BookmarkPlus from '@lucide/svelte/icons/bookmark-plus';
+	import PenLine from '@lucide/svelte/icons/pen-line';
 	import { slide } from 'svelte/transition';
 	import { motionMs } from '$lib/motion';
 	import { loading } from '$lib/loading.svelte';
 	import { showToast } from '$lib/toast.svelte';
 	import { dayLocale } from '$lib/dates';
+	import LibraryWritingList from '$lib/components/LibraryWritingList.svelte';
 
 	// Library: the EPUB bytes live in the journal DB; this table lists the
 	// metadata rows only. Upload parses title/author in the browser (epub.js
@@ -26,17 +28,20 @@
 	let books = $state<Book[]>([]);
 	let uploading = $state(false);
 	let addingBookmark = $state(false);
+	let addingWriting = $state(false);
 	let actionsExpanded = $state(false);
-	type LibraryAction = 'upload' | 'bookmark';
+	type LibraryAction = 'upload' | 'bookmark' | 'writing';
+	const libraryActions: LibraryAction[] = ['upload', 'bookmark', 'writing'];
 	const actionKey = 'fermentario.library.latestAction';
 	let latestAction = $state<LibraryAction>('upload');
+	const otherActions = $derived(libraryActions.filter((action) => action !== latestAction));
 	let confirming = $state<Book | null>(null);
 	let pickEl: HTMLInputElement | null = null;
 
 	onMount(() => {
 		try {
 			const saved = localStorage.getItem(actionKey);
-			if (saved === 'upload' || saved === 'bookmark') latestAction = saved;
+			if (saved === 'upload' || saved === 'bookmark' || saved === 'writing') latestAction = saved;
 		} catch {
 			// Keep the default when browser storage is unavailable.
 		}
@@ -51,7 +56,8 @@
 		}
 		actionsExpanded = false;
 		if (action === 'upload') pickEl?.click();
-		else addingBookmark = true;
+		else if (action === 'bookmark') addingBookmark = true;
+		else addingWriting = true;
 	}
 
 	async function load() {
@@ -126,6 +132,7 @@
 
 <div class="mx-auto {widthClass} px-2 sm:px-6">
 	<LibraryBookmarks bind:adding={addingBookmark} />
+	<LibraryWritingList bind:adding={addingWriting} {onError} {lang} />
 	<h2 class="mb-2 text-xs font-medium uppercase tracking-widest text-stone-400 dark:text-stone-500">Books</h2>
 	<ul class="space-y-2">
 		{#each books as b (b.id)}
@@ -180,8 +187,10 @@
 		{#if action === 'upload'}
 			{#if uploading}<LoaderCircle class="h-4 w-4 animate-spin" />{:else}<Upload class="h-4 w-4" />{/if}
 			{uploading ? 'Uploading…' : 'Upload EPUB'}
-		{:else}
+		{:else if action === 'bookmark'}
 			<BookmarkPlus class="h-4 w-4" /> Add bookmark
+		{:else}
+			<PenLine class="h-4 w-4" /> Add writing idea
 		{/if}
 	</button>
 {/snippet}
@@ -190,9 +199,9 @@
 	<div class="min-w-0 flex-1">
 		{#if actionsExpanded}
 			<div id="library-extra-actions" transition:slide={{ duration: motionMs(180) }}>
-				<div class="mb-2">
-					{@render actionButton(latestAction === 'upload' ? 'bookmark' : 'upload', false)}
-				</div>
+				{#each otherActions as action (action)}
+					<div class="mb-2">{@render actionButton(action, false)}</div>
+				{/each}
 			</div>
 		{/if}
 		{@render actionButton(latestAction, true)}

@@ -72,9 +72,9 @@
 		else goto('/admin/todo');
 	}
 
-	async function updateTask(changes: { done?: boolean; urgent?: boolean; inProgress?: boolean }) {
+	async function updateTask(changes: { done?: boolean; urgent?: boolean; inProgress?: boolean }, target: TodoItem = item) {
 		try {
-			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, {
+			const res = await loading.track(fetch(`/api/todo/items/${target.id}`, {
 				method: 'PATCH',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify(changes)
@@ -92,24 +92,24 @@
 		await updateTask({ done: !item.done });
 	}
 
-	function toggleUrgent() {
-		void updateTask({ urgent: !item.urgent });
+	function toggleUrgent(target: TodoItem = item) {
+		void updateTask({ urgent: !target.urgent }, target);
 	}
 
-	function toggleProgress() {
-		void updateTask({ inProgress: !item.inProgress });
+	function toggleProgress(target: TodoItem = item) {
+		void updateTask({ inProgress: !target.inProgress }, target);
 	}
 
-	function requestDone() {
-		if (item.done) void toggle();
+	function requestDone(target: TodoItem = item) {
+		if (target.done) void updateTask({ done: !target.done }, target);
 		else confirmingDone = true;
 	}
 
-	async function deleteTask() {
+	async function deleteTask(target: TodoItem = item) {
 		try {
-			const res = await loading.track(fetch(`/api/todo/items/${item.id}`, { method: 'DELETE' }));
+			const res = await loading.track(fetch(`/api/todo/items/${target.id}`, { method: 'DELETE' }));
 			if (!res.ok) throw new Error('Failed to delete task.');
-			drafts.clear('task', item.id);
+			drafts.clear('task', target.id);
 			void urgentTasks.load();
 			goBack();
 		} catch (e) {
@@ -202,7 +202,7 @@
 					aria-checked={item.done}
 					aria-label={item.done ? 'Mark not done' : 'Mark done'}
 					class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border {item.done ? 'border-stone-900 dark:border-stone-700 bg-stone-900 dark:bg-stone-700 text-white' : 'border-stone-300 dark:border-stone-700 text-transparent'}"
-					onclick={requestDone}
+					onclick={() => requestDone(item)}
 				><span class="text-[11px] leading-none">✓</span></button>
 				<div class="min-w-0 flex-1">
 					<TaskText

@@ -1,5 +1,8 @@
 # Tasks
 
+- 042 [DONE] Restore a listed journal backup
+- 041 [DONE] Add a Writing list to the Library
+- 040 [IN_PROGRESS] Offline note reading and availability
 - 039 [DONE] Manage journal backups and retention
 - 038 [DONE] Tag metadata and important notes
 - 037 [DONE] Give the Fermentario agent live read-only API tools

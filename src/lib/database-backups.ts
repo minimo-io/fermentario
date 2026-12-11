@@ -17,6 +17,7 @@ export interface DatabaseBackup {
 	createdAt: number;
 	sizeBytes: number;
 	kind: DatabaseBackupKind;
+	usedOnceToRestore?: boolean;
 }
 
 export const DEFAULT_DATABASE_BACKUP_SETTINGS: DatabaseBackupSettings = {

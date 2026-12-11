@@ -13,6 +13,7 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Star from '@lucide/svelte/icons/star';
 	import Flag from '@lucide/svelte/icons/flag';
+	import PenLine from '@lucide/svelte/icons/pen-line';
 	import type { Note } from '$lib/types';
 	import type { TimelineComment } from '$lib/note-pager.svelte';
 	import { goto } from '$app/navigation';
@@ -40,8 +41,9 @@
 		onLoadMore?: () => void;
 		hasMore?: boolean;
 		loadingMore?: boolean;
+		readOnly?: boolean;
 		onRemoveTag?: (noteId: string, tag: string) => void;
-	lang: string;
+		lang: string;
 	};
 	let {
 		notes,
@@ -55,6 +57,7 @@
 		onLoadMore,
 		hasMore,
 		loadingMore,
+		readOnly = false,
 		onRemoveTag,
 		lang
 	}: Props = $props();
@@ -72,6 +75,14 @@
 	let commenting = $state<Note | null>(null);
 	const app = getContext<AppContext>(APP_KEY);
 
+	$effect(() => {
+		if (!readOnly) return;
+		menuNote = null;
+		confirmNote = null;
+		commenting = null;
+		tagTarget = null;
+	});
+
 	/** Display count: server count plus what this session added. */
 	function commentCount(n: Note): number {
 		const delta = page.url.pathname.startsWith('/admin/tags/') ? commentDelta[n.id] : 0;
@@ -79,7 +90,7 @@
 	}
 
 	async function addComment(text: string): Promise<boolean> {
-		if (!commenting) return false;
+		if (readOnly || !commenting) return false;
 		const note = commenting;
 		const id = note.id;
 		try {
@@ -195,13 +206,20 @@
 
 
 {#snippet commentPill(n: Note)}
-	<button
-		type="button"
-		class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums {commentCount(n) > 0 ? 'bg-stone-200 text-stone-600 hover:bg-stone-300 dark:bg-stone-700 dark:text-stone-200 dark:hover:bg-stone-600' : 'bg-stone-100 text-stone-500 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700'}"
-		aria-haspopup="dialog"
-		aria-label="Comments on this note"
-		onclick={() => (commenting = n)}
-	><MessageCircle class="h-3 w-3" /> {commentCount(n)}</button>
+	{#if readOnly}
+		<span
+			class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums {commentCount(n) > 0 ? 'bg-stone-200 text-stone-600 dark:bg-stone-700 dark:text-stone-200' : 'bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400'}"
+			aria-label={`${commentCount(n)} comments`}
+		><MessageCircle class="h-3 w-3" /> {commentCount(n)}</span>
+	{:else}
+		<button
+			type="button"
+			class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums {commentCount(n) > 0 ? 'bg-stone-200 text-stone-600 hover:bg-stone-300 dark:bg-stone-700 dark:text-stone-200 dark:hover:bg-stone-600' : 'bg-stone-100 text-stone-500 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700'}"
+			aria-haspopup="dialog"
+			aria-label="Comments on this note"
+			onclick={() => (commenting = n)}
+		><MessageCircle class="h-3 w-3" /> {commentCount(n)}</button>
+	{/if}
 {/snippet}
 
 {#each dayGroups as group (group.day)}
@@ -221,16 +239,17 @@
 						</a>
 					{:else}
 					<div
-						class="rounded-2xl border px-4 py-3 {n.pending ? 'opacity-60' : ''} {n.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : n.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}"
+						class="rounded-2xl border px-4 py-3 {n.kind === 'writing' ? 'border-l-2 border-l-violet-500 dark:border-l-violet-400' : ''} {n.pending ? 'opacity-60' : ''} {n.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : n.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}"
 						aria-busy={n.pending ? 'true' : undefined}
 					>
 						<div class="flex min-h-7 items-center gap-2 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
 							{#if n.featured}<Star class="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
 							{#if n.important}<Flag class="h-3 w-3 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
-							{#if n.pending}
-								<span>{n.hour}</span>
-								<LoaderCircle class="ml-auto h-4 w-4 animate-spin" aria-label="Saving" />
-							{:else}
+							{#if n.kind === 'writing'}<span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"><PenLine class="h-3 w-3" />Writing idea</span>{/if}
+								{#if n.pending}
+									<span>{n.hour}</span>
+									<LoaderCircle class="ml-auto h-4 w-4 animate-spin" aria-label="Saving" />
+								{:else}
 								<a href={`/admin/notes/${n.id}`} class="-mx-1 shrink-0 rounded px-1 py-0.5 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300 focus-visible:bg-stone-100 dark:focus-visible:bg-stone-800 focus-visible:text-stone-600 dark:focus-visible:text-stone-300 focus-visible:outline-none" aria-label={`Open note from ${n.hour}`}>{n.hour}</a>
 								{#if n.published}
 									<span class="shrink-0 rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-1.5 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-300" title="Published on the homepage">Public</span>
@@ -251,21 +270,25 @@
 								{#if drafts.has('note', n.id)}<DraftPill syncing={drafts.syncing('note', n.id)} />{/if}
 								<span class="ml-auto flex shrink-0 items-center gap-1">
 									{@render commentPill(n)}
-									<button
-										type="button"
-										class="-mr-1 grid h-8 w-8 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
-										aria-label="Note actions"
-										onclick={() => (menuNote = n)}
-									>
-										<EllipsisVertical class="h-4 w-4" />
-									</button>
+									{#if !readOnly}
+										<button
+											type="button"
+											class="-mr-1 grid h-8 w-8 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
+											aria-label="Note actions"
+											onclick={() => (menuNote = n)}
+										>
+											<EllipsisVertical class="h-4 w-4" />
+										</button>
+									{/if}
 								</span>
 							{/if}
 						</div>
 						<div class="mt-1">
 							<NoteBody
 								note={n}
-								removableTags={!!onRemoveTag}
+								showCover={!readOnly}
+								removableTags={!readOnly && !!onRemoveTag}
+								enableHighlights={!readOnly}
 								onRemoveTag={(t) => (tagTarget = { note: n, tag: t })}
 								{lang}
 							/>
@@ -295,7 +318,7 @@
 	</div>
 {/if}
 
-{#if menuNote}
+{#if menuNote && !readOnly}
 	<NoteActionsMenu
 		note={menuNote}
 		onOpen={(n) => { const id = n.id; menuNote = null; void goto(`/admin/notes/${id}`); }}
@@ -310,7 +333,7 @@
 		onClose={() => (menuNote = null)}
 	/>
 {/if}
-{#if confirmNote}
+{#if confirmNote && !readOnly}
 	<ConfirmDialog
 		title="Delete this note?"
 		message="This will permanently remove the entry. You cannot undo this."
@@ -318,13 +341,13 @@
 		onCancel={() => (confirmNote = null)}
 	/>
 {/if}
-{#if commenting}
+{#if commenting && !readOnly}
 	<CommentModal
 		onSubmit={addComment}
 		onClose={() => (commenting = null)}
 	/>
 {/if}
-{#if tagTarget}
+{#if tagTarget && !readOnly}
 	{@const target = tagTarget}
 	<ConfirmDialog
 		title="Remove #{target.tag}?"

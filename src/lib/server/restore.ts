@@ -10,10 +10,11 @@ import { DATA_DIR } from './journal-registry';
 /**
  * Shared database restore core.
  *
- * `POST /api/import` uses it against the active journal. The onboarding route
- * uses it against a fresh journal scaffold, so both paths validate and copy the
- * same tables. The live database is never swapped on disk: the uploaded file is
- * attached and copied through the target connection in one transaction.
+ * `POST /api/import` and the listed-backup restore route use it against the
+ * active journal. The onboarding route uses it against a fresh journal
+ * scaffold, so all paths validate and copy the same tables. The live database
+ * is never swapped on disk: the source is attached and copied through the
+ * target connection in one transaction.
  */
 
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -31,6 +32,7 @@ export interface RestoreUpload {
 	source: Database.Database;
 	found: Set<string>;
 	version: number;
+	cleanupTempFiles: boolean;
 }
 
 export interface RestoreCounts {
@@ -65,6 +67,41 @@ function count(db: SqlDb, table: string): number {
 	return (db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get<{ c: number }>()?.c ?? 0) as number;
 }
 
+function validateDatabaseSource(
+	source: Database.Database,
+	path: string,
+	cleanupTempFiles: boolean
+): RestoreUpload {
+	// SQLite opens files lazily, so a text file or a truncated database only
+	// fails on the first read.
+	const check = source.pragma('quick_check', { simple: true }) as string;
+	if (check !== 'ok') throw new Error('that database is damaged');
+
+	const found = new Set(
+		(source.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[])
+			.map((row) => row.name)
+	);
+	const missing = REQUIRED_TABLES.filter((table) => !found.has(table));
+	if (missing.length > 0) throw new Error(`not a fermentario database (missing ${missing.join(', ')})`);
+
+	let version = 0;
+	if (found.has('schema_migrations')) {
+		const row = source
+			.prepare('SELECT MAX(version) AS version FROM schema_migrations')
+			.get() as { version: number | null } | undefined;
+		version = row?.version ?? 0;
+	} else {
+		version = Number(source.pragma('user_version', { simple: true }) ?? 0);
+	}
+	if (version > LATEST_SCHEMA_VERSION) {
+		throw new Error(
+			`this backup is schema version ${version}; this app supports version ${LATEST_SCHEMA_VERSION}. Update the app first`
+		);
+	}
+
+	return { tempPath: path, source, found, version, cleanupTempFiles };
+}
+
 /**
  * Write the upload to a temporary file and validate it. The returned source
  * handle stays open for column inspection while the rows are copied.
@@ -93,40 +130,7 @@ export async function readAndValidateUpload(
 		send({ phase: 'validating' });
 		const uploaded = new Database(tempPath, { readonly: true, fileMustExist: true });
 		source = uploaded;
-
-		// SQLite opens files lazily, so a text file or a truncated database only
-		// fails on the first read.
-		const check = uploaded.pragma('quick_check', { simple: true }) as string;
-		if (check !== 'ok') throw new Error('that database is damaged');
-
-		const found = new Set(
-			(
-				uploaded
-					.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-					.all() as { name: string }[]
-			).map((row) => row.name)
-		);
-		const missing = REQUIRED_TABLES.filter((table) => !found.has(table));
-		if (missing.length > 0) {
-			throw new Error(`not a fermentario database (missing ${missing.join(', ')})`);
-		}
-
-		let version = 0;
-		if (found.has('schema_migrations')) {
-			const row = uploaded
-				.prepare('SELECT MAX(version) AS version FROM schema_migrations')
-				.get() as { version: number | null } | undefined;
-			version = row?.version ?? 0;
-		} else {
-			version = Number(uploaded.pragma('user_version', { simple: true }) ?? 0);
-		}
-		if (version > LATEST_SCHEMA_VERSION) {
-			throw new Error(
-				`this backup is schema version ${version}; this app supports version ${LATEST_SCHEMA_VERSION}. Update the app first`
-			);
-		}
-
-		return { tempPath, source: uploaded, found, version };
+		return validateDatabaseSource(uploaded, tempPath, true);
 	} catch (err) {
 		try {
 			source?.close();
@@ -134,6 +138,22 @@ export async function readAndValidateUpload(
 			// Already closed.
 		}
 		if (tempPath) await cleanupUploadFile(tempPath);
+		throw err;
+	}
+}
+
+/** Open and validate a backup already stored for the active journal. */
+export function openAndValidateDatabaseBackup(path: string): RestoreUpload {
+	let source: Database.Database | null = null;
+	try {
+		source = new Database(path, { readonly: true, fileMustExist: true });
+		return validateDatabaseSource(source, path, false);
+	} catch (err) {
+		try {
+			source?.close();
+		} catch {
+			// Already closed.
+		}
 		throw err;
 	}
 }
@@ -208,11 +228,11 @@ export function copyUploadIntoTarget(
 		if (has('holdings')) statements.push('DELETE FROM holding_value_history', 'DELETE FROM portfolio_value_history', 'DELETE FROM holding_actions', 'DELETE FROM holdings', 'DELETE FROM fx_rates', 'DELETE FROM category_goals', 'DELETE FROM category_value_goals');
 
 		statements.push(
-			`INSERT INTO notes (id, content, created_at, updated_at, featured, important, video, published, monospace, icon, raw_content)
-				SELECT id, content, created_at, updated_at,
+			`INSERT INTO notes (id, title, content, created_at, updated_at, featured, important, video, published, monospace, icon, raw_content, kind)
+				SELECT id, ${column('notes', 'title', "''")}, content, created_at, updated_at,
 					${column('notes', 'featured', '0')}, ${column('notes', 'important', '0')}, ${column('notes', 'video', "''")}, ${column('notes', 'published', '0')},
 					${column('notes', 'monospace', '0')}, ${column('notes', 'icon', "''")},
-					${column('notes', 'raw_content', "''")}
+					${column('notes', 'raw_content', "''")}, ${column('notes', 'kind', "'note'")}
 				FROM backup.notes`,
 			'INSERT INTO note_tags (note_id, tag) SELECT note_id, tag FROM backup.note_tags'
 		);
@@ -645,5 +665,5 @@ export async function closeUpload(upload: RestoreUpload): Promise<void> {
 	} catch {
 		// Already closed.
 	}
-	await cleanupUploadFile(upload.tempPath);
+	if (upload.cleanupTempFiles) await cleanupUploadFile(upload.tempPath);
 }

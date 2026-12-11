@@ -11,8 +11,11 @@
 		type DatabaseBackupSettings
 	} from '$lib/database-backups';
 
-	type Props = { onRestoreStart: (file: File) => void };
-	let { onRestoreStart }: Props = $props();
+	type Props = {
+		onRestoreStart: (file: File) => void;
+		onRestoreBackupStart: (backupName: string) => void;
+	};
+	let { onRestoreStart, onRestoreBackupStart }: Props = $props();
 
 	const DB_EXTENSIONS = ['.db', '.sqlite', '.sqlite3'];
 
@@ -20,6 +23,7 @@
 	let selected = $state<File | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let restoreErr = $state('');
+	let confirmingBackup = $state<DatabaseBackup | null>(null);
 	let exporting = $state(false);
 	let exportErr = $state('');
 	let debugOpen = $state(false);
@@ -223,6 +227,13 @@
 		if (fileInput) fileInput.value = '';
 		onRestoreStart(file);
 	}
+
+	function startBackupRestore() {
+		if (!confirmingBackup) return;
+		const backupName = confirmingBackup.name;
+		confirmingBackup = null;
+		onRestoreBackupStart(backupName);
+	}
 </script>
 
 <div>
@@ -343,11 +354,24 @@
 							<p class="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
 								{formatBackupSize(backup.sizeBytes)}
 							</p>
+							{#if backup.usedOnceToRestore}
+								<p class="mt-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+									Used once to restore
+								</p>
+							{/if}
 						</div>
-						<a
-							href="/api/database/backups/{encodeURIComponent(backup.name)}"
-							class="shrink-0 rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-[11px] font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-						>Download</a>
+						<div class="flex shrink-0 items-center gap-1.5">
+							<button
+								type="button"
+								class="rounded-full border border-rose-300 dark:border-rose-800 px-3 py-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:cursor-not-allowed disabled:opacity-50"
+								onclick={() => (confirmingBackup = backup)}
+								disabled={backupsLoading}
+							>Restore…</button>
+							<a
+								href="/api/database/backups/{encodeURIComponent(backup.name)}"
+								class="rounded-full border border-stone-300 dark:border-stone-700 px-3 py-1 text-[11px] font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+							>Download</a>
+						</div>
 					</li>
 				{/each}
 			</ul>
@@ -416,6 +440,18 @@
 		confirmTone="danger"
 		onConfirm={startRestore}
 		onCancel={() => { confirming = false; }}
+	/>
+{/if}
+
+{#if confirmingBackup}
+	<ConfirmDialog
+		title="Restore this backup?"
+		message="{confirmingBackup.name} will replace everything stored in the active journal: notes, tasks, principles, comments, tags, holdings, trades, goals, stock items, recaps and saved questions. This cannot be undone. Download a backup first if you want to keep what is here now."
+		confirmLabel="Restore backup"
+		cancelLabel="Cancel"
+		confirmTone="danger"
+		onConfirm={startBackupRestore}
+		onCancel={() => { confirmingBackup = null; }}
 	/>
 {/if}
 

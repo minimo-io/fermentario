@@ -48,7 +48,9 @@ with. Check the route contract in `src/routes/api` before a write.
 
 Notes:
 
-- Create: `POST /api/notes` with `{"content":"..."}`. Hashtags in the content become tags.
+- Create a regular note with `POST /api/notes` and `{"content":"..."}`. Hashtags in the content become tags.
+- Notes have `kind: "note" | "writing"`; omitted `kind` is `"note"`. Create a writing idea with `{"kind":"writing","content":"..."}` and an optional `title`. When the title is empty or omitted, the API uses the first paragraph as the title, capped at 60 characters with an ellipsis when truncated.
+- Filter the note list with `GET /api/notes?kind=writing` or `kind=note`. The private admin timeline includes writing notes with ordinary notes.
 - Edit: `PATCH /api/notes/{id}` with `{"content":"..."}`. This replaces the content and recalculates the tags. Use `{"title":"..."}`, `{"featured":true}`, `{"important":true}` and similar fields alone to change only those fields.
 - Important is a private flag, independent of featured. It does not change note order. `GET /api/notes` accepts `important=only` or `important=exclude`; the admin timeline uses `important=only`. Public note responses omit this flag.
 - Admin list consumers may pass `includeHighlights=1` to `GET /api/notes`; notes with saved private text selections then include `highlights: [{id, quote, prefix, suffix}]`. Public note responses omit these anchors.
@@ -60,6 +62,12 @@ Tags:
 - `GET /api/tags` returns `{ "colors": { "<tag>": "<palette-key>" } }`.
 - `GET /api/tags/{tag}` returns the normalized tag, its color key and its description.
 - `PUT /api/tags/{tag}` accepts `{"color":"rose"}`, `{"description":"..."}` or both. Omitted fields stay unchanged; an empty description clears it. Descriptions allow at most 500 characters. Invalid colors, descriptions or empty updates return 400.
+
+Database backups:
+
+- `GET /api/database/backups` lists safe metadata for snapshots belonging to the active journal. Each backup has `usedOnceToRestore`, which stays true after the journal data is restored.
+- `POST /api/database/backups/{name}/restore` takes no body and restores a backup from the active journal's backup directory. It returns `text/event-stream` progress events and a final `{ "done": true, "counts": ... }` event; validation/copy failures arrive as an `error` event, and post-restore metadata or refresh problems arrive as a `warning`. Missing backups return 404; no active journal returns 409. The use marker is stored outside the journal so the restore does not erase it.
+- Restoring replaces journal data. Call this only when the user explicitly requests it; do not use it for inspection or validation.
 
 Other area follows the same pattern: read the route file for the method, body
 and validation rules. Read the record before editing it. Change only what the

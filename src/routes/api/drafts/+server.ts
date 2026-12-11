@@ -61,8 +61,16 @@ export async function PUT({ request }) {
 	if (base.length + values.length > 8_000_000) return json({ error: 'Draft is too large' }, { status: 413 });
 	const device = typeof body.device === 'string' ? body.device.slice(0, 100) : '';
 	const db = getDb();
+	// A new-task draft has no task row yet: `new:<groupId>` drafts check the
+	// destination group instead of a todo item.
+	const newTaskGroupId = body.kind === 'task' && body.itemId.startsWith('new:')
+		? body.itemId.slice(4)
+		: null;
 	const result = db.transaction(() => {
-		if (!db.prepare(`SELECT id FROM ${tables[body.kind]} WHERE id = ?`).get(body.itemId))
+		const exists = newTaskGroupId !== null
+			? !!db.prepare('SELECT id FROM todo_groups WHERE id = ?').get(newTaskGroupId)
+			: !!db.prepare(`SELECT id FROM ${tables[body.kind]} WHERE id = ?`).get(body.itemId);
+		if (!exists)
 			return { status: 404, body: { error: 'Item not found' } };
 		const current = db
 			.prepare('SELECT version FROM editor_drafts WHERE kind = ? AND item_id = ?')

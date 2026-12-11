@@ -10,6 +10,7 @@
 	import { APP_KEY, type AppContext } from '$lib/app-context';
 	import type { Note, NoteComment } from '$lib/types';
 	import type { NoteCursor } from '$lib/note-pager.svelte';
+	import { connectivity } from '$lib/connectivity.svelte';
 
 	type TimelineComment = Pick<NoteComment, 'id' | 'created_at' | 'note_id' | 'content'>;
 	type Props = {
@@ -22,15 +23,19 @@
 			tag: string | null;
 			publishedOnly: boolean;
 			importantOnly: boolean;
+			offlineCopy: boolean;
+			offlineSavedAt: number | null;
 		};
 	};
 	let { data }: Props = $props();
+	const readOnly = $derived(data.offlineCopy || (connectivity.initialized && !connectivity.online));
 
 	// Notes live here. The header, market strip, composer and settings
 	// stay in the app shell; this page only renders the notes column.
 	const ctx = getContext<AppContext>(APP_KEY);
 	const n = ctx.notes;
 	const d = ctx.display;
+	const featuredReadOnly = $derived(readOnly || n.featuredOffline);
 
 	function togglePublished() {
 		const next = new URL(page.url);
@@ -47,12 +52,23 @@
 	}
 </script>
 
+{#if readOnly}
+	<p class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" role="status">
+		Offline copy · {data.offlineSavedAt ? `saved ${new Date(data.offlineSavedAt).toLocaleString()}` : 'read from this device'}. Read-only.
+	</p>
+{/if}
+
 {#if n.featured.length > 0}
 	<section class="mt-5 mb-5" aria-label="Featured notes">
 		<CollapsibleSection label="Featured" storageKey="ferm:featured-collapsed">
 			{#snippet icon()}
 				<Star class="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />
 			{/snippet}
+			{#if featuredReadOnly && !readOnly}
+				<p class="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" role="status">
+					Saved Featured notes · read-only.
+				</p>
+			{/if}
 			<Timeline
 				notes={n.featured}
 				onDelete={n.onDeleteNote}
@@ -61,11 +77,12 @@
 				onPublish={n.onPublishNote}
 				onToggleComments={n.onToggleComments}
 				onToggleMonospace={n.onToggleMonospace}
-				onLoadMore={n.onLoadMore}
+				onLoadMore={readOnly ? undefined : n.onLoadMore}
 				hasMore={false}
 				loadingMore={false}
 				onRemoveTag={n.onRemoveTag}
 				lang={d.lang}
+				readOnly={featuredReadOnly}
 			/>
 		</CollapsibleSection>
 	</section>
@@ -110,10 +127,11 @@
 		onPublish={n.onPublishNote}
 		onToggleComments={n.onToggleComments}
 		onToggleMonospace={n.onToggleMonospace}
-		onLoadMore={n.onLoadMore}
-		hasMore={n.hasMore}
+		onLoadMore={readOnly ? undefined : n.onLoadMore}
+		hasMore={readOnly ? false : n.hasMore}
 		loadingMore={n.loadingMore}
 		onRemoveTag={n.onRemoveTag}
 		lang={d.lang}
+		{readOnly}
 	/>
 </section>

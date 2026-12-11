@@ -10,12 +10,12 @@
 		item: TodoItem;
 		mode: 'item' | 'progress' | 'detail';
 		onClose: () => void;
-		onOpenDetails?: () => void;
-		onToggleUrgent: () => void;
-		onToggleDone: () => void;
-		onToggleProgress: () => void;
-		onEdit?: () => void;
-		onDelete: () => void;
+		onOpenDetails?: (item: TodoItem) => void;
+		onToggleUrgent: (item: TodoItem) => void;
+		onToggleDone: (item: TodoItem) => void;
+		onToggleProgress: (item: TodoItem) => void;
+		onEdit?: (item: TodoItem) => void;
+		onDelete: (item: TodoItem) => void;
 	};
 
 	let {
@@ -30,10 +30,11 @@
 		onDelete
 	}: Props = $props();
 
-	function run(action: (() => void) | undefined) {
+	function run(action: ((item: TodoItem) => void) | undefined) {
 		if (!action) return;
+		const selectedItem = item;
 		onClose();
-		action();
+		action(selectedItem);
 	}
 
 	function handleKeydown(event: KeyboardEvent) {

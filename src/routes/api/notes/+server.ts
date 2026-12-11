@@ -13,6 +13,7 @@ import { splitHashtags } from '$lib/hashtags';
 import { extractYouTubeId } from '$lib/youtube';
 import { decodePhotoUrl } from '$lib/stock-photo';
 import { normalizeIcon } from '$lib/note-icon';
+import { writingTitleFromText } from '$lib/writing-title';
 
 const MAX_TAG_FILTER = 60;
 
@@ -65,12 +66,14 @@ export async function GET({ url }) {
 	const published = rawPublished === 'only' || rawPublished === 'exclude' ? rawPublished : undefined;
 	const rawImportant = url.searchParams.get('important');
 	const important = rawImportant === 'only' || rawImportant === 'exclude' ? rawImportant : undefined;
+	const rawKind = url.searchParams.get('kind');
+	const kind = rawKind === 'note' || rawKind === 'writing' ? rawKind : undefined;
 
 	if (rawTag) {
 		// A tag page is already filtered: the background embedding pass would
 		// only burn CPU, and every page of the cursor is filtered on the server.
 		const tag = rawTag.slice(0, MAX_TAG_FILTER);
-		const page = listNotesPage({ limit, before, beforeId, tag, featured, published, important });
+		const page = listNotesPage({ limit, before, beforeId, tag, kind, featured, published, important });
 		return json({
 			...page,
 			notes: includeHighlights ? withHighlights(page.notes) : page.notes,
@@ -81,7 +84,7 @@ export async function GET({ url }) {
 
 	const page = url.searchParams.get('view') === 'timeline'
 		? listTimelinePage(limit, before, beforeId, published === 'only', important === 'only')
-		: listNotesPage({ limit, before, beforeId, featured, published, important });
+		: listNotesPage({ limit, before, beforeId, kind, featured, published, important });
 	return json({
 		...page,
 		notes: includeHighlights ? withHighlights(page.notes) : page.notes,
@@ -91,11 +94,19 @@ export async function GET({ url }) {
 }
 
 export async function POST({ request }) {
-	const body = await request.json();
+	let body: { content?: unknown; photo?: unknown; created_at?: unknown; icon?: unknown; video?: unknown; kind?: unknown; title?: unknown };
+	try {
+		body = await request.json();
+	} catch {
+		return json({ error: 'invalid body' }, { status: 400 });
+	}
 	const raw = String(body?.content ?? '').trim();
 	if (!raw) {
 		return json({ error: 'empty note' }, { status: 400 });
 	}
+	const kind = body?.kind === undefined ? 'note' : body.kind;
+	if (kind !== 'note' && kind !== 'writing') return json({ error: 'invalid note kind' }, { status: 400 });
+	if (body?.title !== undefined && typeof body.title !== 'string') return json({ error: 'title must be text' }, { status: 400 });
 	const { content, tags } = splitHashtags(raw);
 	if (!content) {
 		return json({ error: 'empty note' }, { status: 400 });
@@ -108,7 +119,9 @@ export async function POST({ request }) {
 	}
 	const created = Number(body?.created_at) || Date.now();
 	const icon = normalizeIcon(body?.icon);
-	const note = createNote(content, created, cover ?? undefined, raw, icon);
+	const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
+	const title = requestedTitle || (kind === 'writing' ? writingTitleFromText(raw) : '');
+	const note = createNote(content, created, cover ?? undefined, raw, icon, kind, title);
 	if (typeof body?.video === 'string' && body.video.trim()) {
 		const id = extractYouTubeId(body.video);
 		if (!id) return json({ error: 'not a YouTube URL' }, { status: 400 });

@@ -41,6 +41,7 @@
 	import { tick } from 'svelte';
 	import { motionMs } from '$lib/motion';
 	import { showToast } from '$lib/toast.svelte';
+	import { renderPlainLinks } from '$lib/note-links';
 
 	type Props = {
 		id: string;
@@ -193,13 +194,13 @@
 				<div
 					bind:this={textEl}
 					class="min-w-0 flex-1 whitespace-pre-wrap text-xs leading-snug text-stone-800 dark:text-stone-200 {collapsed && !unclamped ? 'line-clamp-1' : ''}"
-				>{content}</div>
+				>{@html renderPlainLinks(content)}</div>
 			</div>
 		{:else}
 			<p
 				bind:this={textEl}
 				class="whitespace-pre-wrap text-xs leading-snug text-stone-800 dark:text-stone-200"
-			>{content}</p>
+			>{@html renderPlainLinks(content)}</p>
 		{/if}
 	</div>
 	<div class="mt-1 flex items-center justify-between gap-2">

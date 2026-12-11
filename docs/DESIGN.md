@@ -86,11 +86,15 @@ sizing. Consult this before changing any of them.
   On mobile, the title and horizontally scrollable tab row stay fixed while
   the selected settings panel scrolls vertically inside the dialog. Keep the
   dialog and panel content `min-w-0` so long text cannot widen the viewport.
-  **Database** lists the ten newest local snapshots with type, time, size and
-  download. Manual backup is one action. Scheduled backup is opt-in, daily or
-  weekly, with five retained by default and a limit of 20. Lowering retention
-  uses `ConfirmDialog` before deleting older snapshots. State clearly that
-  backups are local, unencrypted and contain private journal data.
+  **Database** lists the ten newest local snapshots with type, time, size,
+  download and restore. Restore uses a separate `ConfirmDialog` that names the
+  backup and warns that it replaces the active journal. A successfully used
+  backup shows “Used once to restore”; keep this marker in registry metadata so
+  restoring journal data does not erase it. Manual backup is one action.
+  Scheduled backup is opt-in, daily or weekly, with five retained by default
+  and a limit of 20. Lowering retention uses `ConfirmDialog` before deleting
+  older snapshots. State clearly that backups are local, unencrypted and
+  contain private journal data.
 - **Ask modal**: keep harness and model selectors behind the header settings
   button. Use the shared disclosure motion: `slide` with `motionMs(180)` and a
   chevron that rotates over 200 ms with reduced-motion support.
@@ -130,6 +134,16 @@ sizing. Consult this before changing any of them.
   secondary fields collapsed by default so the focused text editor gets the
   available height; expose them under one Details control. The optional icon,
   date and cover in the new-note form follow the same mobile pattern.
+- **New task editor**: the Add button and the add shortcut open the same
+  full-width editor as the new-note editor, with one centered form column at
+  the selected content width. Keep **YouTube URL** and **Image** in one
+  collapsed-by-default **Details** control above the task text. Use `slide`
+  with `motionMs(180)` and a chevron that rotates over 200 ms with reduced
+  motion support. The unsaved task is a synced draft keyed by
+  destination group (`new:<groupId>`), so Escape or Close keeps it on every
+  device and reopening restores it; **Discard draft** clears it, and a
+  successful Create clears it after saving. While a draft exists, the Add
+  button and the editor header show the Draft pill.
  - **Note Markdown**: render note bodies with CommonMark/GFM, including tables,
   task lists, headings, links and code. Keep editors as raw text. Treat
   `[[uuid]]` and `[[uuid#heading-id]]` as Markdown inline extensions so
@@ -469,9 +483,10 @@ sizing. Consult this before changing any of them.
     author · size · progress · last read, `Read` pill, trash behind the
     standard confirm); `Library` opens from the mini-app picker and `/admin/library`
     redirects there. The bottom bar shows the most recently selected action
-    (`Upload EPUB` by default) and expands with a chevron to show the other.
+    (`Upload EPUB` by default) and expands with a chevron to show the other
+    actions.
     The selection is kept on the device in `fermentario.library.latestAction`.
-    The extra action slides with
+    The extra actions slide with
     `motionMs(180)` and the chevron uses the standard rotation. EPUB bytes
     live in the journal DB (`books.bytes`);
     The reading list above books holds URL bookmarks. Unread bookmarks appear
@@ -480,9 +495,17 @@ sizing. Consult this before changing any of them.
     retrieves its title, description and favicon when the site permits it; a
     failed lookup does not block saving. Incomplete details are fetched after
     saving and retried when the Library opens; users can also retry a failed
-    lookup. Fetched values only fill empty fields, never user-entered text.
-    Bookmarks and comments live in the
-    journal and are included in journal backups and restores.
+     lookup. Fetched values only fill empty fields, never user-entered text.
+     Bookmarks and comments live in the
+     journal and are included in journal backups and restores.
+     The **Writing list** sits below the Reading list and above Books. Its
+      compact rows open the matching admin note. **Add writing idea** uses a
+      small modal with optional title and required idea text; a blank title
+      uses the first paragraph as a concise title, capped at 60 characters.
+      The idea text appears below the title. These
+     are journal notes with `kind: writing`, so they also appear in the admin
+     notes timeline with a violet left border and a Writing idea label, distinct
+     from the emerald comment entries.
    uploads are multipart `POST /api/books` and title/author are parsed from
    the file **in the browser** (epub.js), so the server stores bytes
    verbatim and never unzips. DRM (a zip carrying `encryption.xml`) is
@@ -714,11 +737,15 @@ off venue shows a Watch badge and one `Enable` button. The
   in-progress lists and the single-task page. Show **Open details** only on
   lists, and **Edit** only where the view supports it. Keep urgent, done and
   in-progress labels state-aware; confirm deletion from the single-task page.
-- **Note comments in the admin timeline**: each comment has its own dated
+ - **Note comments in the admin timeline**: each comment has its own dated
   preview, a “Note comment” label and a 2 px emerald left border. A comment
   appears at the time it was written, even when its note is old or featured.
-  Open the preview to scroll to the comment and highlight it for three seconds.
-  Reduced-motion users get an immediate scroll.
+   Open the preview to scroll to the comment and highlight it for three seconds.
+   Reduced-motion users get an immediate scroll.
+ - **Writing ideas in the admin timeline**: writing notes use a violet left
+   border and a Writing idea label. Keep this distinct from the emerald border
+   on note-comment entries. They remain ordinary journal notes for opening,
+   editing, comments, and backup/restore.
 - **Comment count pills**: zero comments uses `bg-stone-100 dark:bg-stone-800`
   with muted text. A count above zero uses one darker step,
   `bg-stone-200 dark:bg-stone-700`, with darker text. The difference is subtle
@@ -1236,6 +1263,12 @@ decide, and late content (status chips, test results) gets clipped.
   indicators. `:vault` opens it and `:lock` locks it. It locks after
   five minutes of inactivity or one minute hidden. Copy feedback briefly turns
   green and says `Copied!`.
+  **Offline notes** use a separate journal-scoped IndexedDB pack: Slogan links,
+  the Mantra note, up to 100 Featured notes, and the ten newest non-featured
+  notes, with their comments. The existing Offline banner opens an on-demand
+  `What’s available offline?` dialog with group counts, last sync, and limits.
+  It never opens by itself. Saved note views are read-only, omit cover images,
+  and stay in this browser; locking the app does not unlock offline use.
   **Screen lock** is separate from the vault: the `:slock` command (alias
   `:screen`) hides every route behind a full-screen password prompt until the
   password is entered. Configure it once in Settings → Security. Only a scrypt

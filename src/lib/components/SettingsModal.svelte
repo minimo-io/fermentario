@@ -36,12 +36,14 @@
 		onSections: (ids: string[]) => void;
 		onTheme: (t: Theme) => void;
 		onRestoreStart: (file: File) => void;
+		onRestoreBackupStart: (backupName: string) => void;
 	};
 	let {
 		entriesLang, voiceURI, contentWidth, theme, sections, notePreview, onNotePreview,
 		motto, mantraNoteId, tab,
 		onTab, onClose, onVoice,
-		onSaveReminder, onSaveLanguages, onWidth, onSections, onTheme, onRestoreStart
+		onSaveReminder, onSaveLanguages, onWidth, onSections, onTheme, onRestoreStart,
+		onRestoreBackupStart
 	}: Props = $props();
 
 	const TABS: { id: Tab; label: string }[] = [
@@ -102,7 +104,7 @@
 				{:else if tab === 'notifications'}
 					<TelegramPanel />
 				{:else}
-					<DatabasePanel {onRestoreStart} />
+					<DatabasePanel {onRestoreStart} {onRestoreBackupStart} />
 				{/if}
 			</div>
 		</div>

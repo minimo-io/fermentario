@@ -47,6 +47,7 @@ test('snapshots are private, valid, listed newest-first, and pruned to retention
 			findDatabaseBackup,
 			getDatabaseBackupSettings,
 			listDatabaseBackups,
+			markDatabaseBackupUsedOnceToRestore,
 			setDatabaseBackupSettings,
 			getLastAutomaticBackupAt,
 			setLastAutomaticBackupAt
@@ -93,6 +94,12 @@ test('snapshots are private, valid, listed newest-first, and pruned to retention
 	assert.equal(savedNote?.content, 'private test note');
 	backupDb.close();
 	assert.equal(findDatabaseBackup(journalId, '../registry.db'), null);
+	markDatabaseBackupUsedOnceToRestore(journalId, second.name);
+	assert.equal(
+		listDatabaseBackups(journalId, 10).find((backup) => backup.name === second.name)?.usedOnceToRestore,
+		true
+	);
+	assert.throws(() => markDatabaseBackupUsedOnceToRestore(journalId, '../registry.db'), /Backup not found/);
 
 	const directory = resolve(dataDir, 'backups', journalId);
 	assert.equal(statSync(directory).mode & 0o777, 0o700);
@@ -114,6 +121,7 @@ test('snapshots are private, valid, listed newest-first, and pruned to retention
 	const retained = listDatabaseBackups(journalId, 10);
 	assert.equal(retained.length, 2);
 	assert.deepEqual(retained.map((backup) => backup.name), [third.name, second.name]);
+	assert.equal(retained.find((backup) => backup.name === second.name)?.usedOnceToRestore, true);
 
 	setLastAutomaticBackupAt(journalId, 1_700_000_123_000);
 	closeRegistry();
@@ -123,4 +131,8 @@ test('snapshots are private, valid, listed newest-first, and pruned to retention
 		retentionCount: 2
 	});
 	assert.equal(getLastAutomaticBackupAt(journalId), 1_700_000_123_000);
+	assert.equal(
+		listDatabaseBackups(journalId, 10).find((backup) => backup.name === second.name)?.usedOnceToRestore,
+		true
+	);
 });

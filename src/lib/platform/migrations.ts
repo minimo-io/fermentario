@@ -1202,6 +1202,16 @@ const noteImportance: Migration = {
 	}
 };
 
+/** Notes can be writing ideas as well as regular journal entries. */
+const writingNotes: Migration = {
+	version: 60,
+	name: 'writing-notes',
+	up(db) {
+		addColumn(db, 'notes', 'kind', "TEXT NOT NULL DEFAULT 'note'");
+		db.exec('CREATE INDEX IF NOT EXISTS idx_notes_kind_created ON notes (kind, created_at DESC, id DESC)');
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1261,7 +1271,8 @@ export const MIGRATIONS: Migration[] = [
 	urgentTodoItems,
 	screenLock,
 	tagDescriptions,
-	noteImportance
+	noteImportance,
+	writingNotes
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 
