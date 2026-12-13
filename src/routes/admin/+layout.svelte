@@ -7,7 +7,7 @@
 	import { navigating, page } from '$app/state';
 	import { setContext, untrack } from 'svelte';
 	import { APP_KEY, type AppContext } from '$lib/app-context';
-	import type { Note } from '$lib/types';
+	import type { Note, NoteKind } from '$lib/types';
 	import Settings from '@lucide/svelte/icons/settings';
 	import SettingsModal from '$lib/components/SettingsModal.svelte';
 	import { NotePager, type NotesPage } from '$lib/note-pager.svelte';
@@ -331,11 +331,18 @@ function saveConfig(p: Partial<LangConfig>) {
 	// tracking it would make this effect re-run itself forever.
 	$effect(() => {
 		if (page.route.id !== '/admin/notes') return;
-		const loaded = page.data as unknown as NotesPage & { publishedOnly?: boolean; importantOnly?: boolean };
+		const loaded = page.data as unknown as NotesPage & {
+			publishedOnly?: boolean;
+			importantOnly?: boolean;
+			noteTypes?: NoteKind[] | null;
+		};
 		if (!Array.isArray(loaded.notes)) return;
 		const key = [
 			loaded.publishedOnly ? 'published' : '',
-			loaded.importantOnly ? 'important' : ''
+			loaded.importantOnly ? 'important' : '',
+			loaded.noteTypes && loaded.noteTypes.length > 0 && loaded.noteTypes.length < 3
+				? `types:${loaded.noteTypes.join(',')}`
+				: ''
 		].filter(Boolean).join(':') || 'all';
 		untrack(() => pager.applyPage(loaded, key));
 	});
@@ -776,12 +783,13 @@ function saveConfig(p: Partial<LangConfig>) {
 		}
 	}
 
-	async function handleEdit(id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string): Promise<Note> {
-		const body: { content: string; video?: string; created_at?: number; title?: string; icon?: string } = { content };
+	async function handleEdit(id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string, kind?: NoteKind): Promise<Note> {
+		const body: { content: string; video?: string; created_at?: number; title?: string; icon?: string; kind?: NoteKind } = { content };
 		if (video !== undefined) body.video = video;
 		if (createdAt !== undefined) body.created_at = createdAt;
 		if (title !== undefined) body.title = title;
 		if (icon !== undefined) body.icon = icon;
+		if (kind !== undefined) body.kind = kind;
 		const res = await loading.track(fetch(`/api/notes/${id}`, {
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json' },

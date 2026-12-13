@@ -15,7 +15,7 @@
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import SmilePlus from '@lucide/svelte/icons/smile-plus';
 	import X from '@lucide/svelte/icons/x';
-	import type { Note } from '$lib/types';
+	import type { Note, NoteKind } from '$lib/types';
 
 	type Props = {
 		note: Note;
@@ -23,6 +23,7 @@
 		content: string;
 		video: string;
 		icon: string;
+		kind: NoteKind;
 		coverId: string | null;
 		/** Restored draft values, when the page reopened a saved draft. */
 		initialDate?: string;
@@ -31,9 +32,10 @@
 		onContent: (value: string) => void;
 		onVideo: (value: string) => void;
 		onIcon: (value: string) => void;
+		onKind: (value: NoteKind) => void;
 		/** Date and cover changes, so the route can keep the draft current. */
 		onDraft?: (fields: { date: string; cover: string | null | undefined }) => void;
-		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string, icon: string) => Promise<Note>;
+		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string, icon: string, kind: NoteKind) => Promise<Note>;
 		onCancel: () => void;
 	};
 	let {
@@ -42,6 +44,7 @@
 		content,
 		video,
 		icon,
+		kind,
 		coverId,
 		initialDate,
 		initialCover,
@@ -49,6 +52,7 @@
 		onContent,
 		onVideo,
 		onIcon,
+		onKind,
 		onDraft,
 		onSave,
 		onCancel
@@ -62,7 +66,7 @@
 	let mobilePreviewOpen = $state(false);
 	// svelte-ignore state_referenced_locally
 	let detailsOpen = $state(
-		Boolean(title.trim() || video.trim() || icon || coverId || initialCover)
+		Boolean(title.trim() || video.trim() || icon || kind !== 'note' || coverId || initialCover)
 	);
 	let iconPickerOpen = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -83,6 +87,7 @@
 		content.trim() === noteEditorText(note.content, note.rawContent, note.tags).trim() &&
 		video.trim() === (note.video ? youTubeWatchUrl(note.video) : '') &&
 		icon === (note.icon ?? '') &&
+		kind === note.kind &&
 		dateValue === originalDate &&
 		coverData === undefined
 	);
@@ -150,7 +155,7 @@
 			const createdAt = dateValue === originalDate
 				? note.created_at
 				: Math.min(datetimeLocalTimestamp(dateValue) ?? Date.now(), Date.now());
-			const saved = await onSave(content.trim(), video.trim(), createdAt, coverData, title.trim(), icon);
+			const saved = await onSave(content.trim(), video.trim(), createdAt, coverData, title.trim(), icon, kind);
 			// The editor stays open: the saved note is the new baseline, so the
 			// stored cover and canonical date are no longer pending changes.
 			coverData = undefined;
@@ -218,7 +223,7 @@
 		aria-expanded={detailsOpen}
 		onclick={toggleDetails}
 	>
-		<span>{detailsOpen ? 'Hide details' : 'Icon, title, date, video and cover'}</span>
+		<span>{detailsOpen ? 'Hide details' : 'Icon, title, type, date, video and cover'}</span>
 		<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {detailsOpen ? 'rotate-180' : ''}" />
 	</button>
 
@@ -243,6 +248,19 @@
 			oninput={(event) => onTitle(event.currentTarget.value)}
 			maxlength={120}
 		/>
+		<label class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] text-stone-500 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-400">
+			<span class="shrink-0">Type</span>
+			<select
+				aria-label="Note type"
+				value={kind}
+				onchange={(event) => onKind(event.currentTarget.value as NoteKind)}
+				class="bg-transparent text-stone-600 outline-none dark:text-stone-300"
+			>
+				<option value="note">Normal note</option>
+				<option value="writing">Writing idea</option>
+				<option value="essay">Essay</option>
+			</select>
+		</label>
 		<label class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] text-stone-500 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-400">
 			<CalendarClock class="h-3.5 w-3.5 shrink-0" />
 			<span class="shrink-0">Date</span>

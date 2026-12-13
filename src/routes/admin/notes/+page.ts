@@ -1,6 +1,6 @@
 import { browser } from '$app/environment';
 import type { PageLoad } from './$types';
-import type { Note, NoteComment } from '$lib/types';
+import type { Note, NoteComment, NoteKind } from '$lib/types';
 import { PAGE_SIZE } from '$lib/note-pager.svelte';
 import { offlineNotes } from '$lib/offline-notes.svelte';
 
@@ -16,6 +16,10 @@ export const load: PageLoad = async ({ fetch, url, depends, parent }) => {
 	const journalId = parentData.journalId ?? offlineNotes.activeJournalId;
 	const publishedOnly = url.searchParams.get('published') === 'only';
 	const importantOnly = url.searchParams.get('important') === 'only';
+	const ALL_KINDS: NoteKind[] = ['note', 'writing', 'essay'];
+	const validTypes = ALL_KINDS.filter((k) => (url.searchParams.get('types') ?? '').split(',').map((s) => s.trim()).includes(k));
+	const noteTypes: NoteKind[] = validTypes.length > 0 && validTypes.length < 3 ? validTypes : ALL_KINDS;
+	const typesSubset = noteTypes.length < 3;
 	const q = new URLSearchParams({
 		limit: String(PAGE_SIZE),
 		view: 'timeline',
@@ -24,10 +28,12 @@ export const load: PageLoad = async ({ fetch, url, depends, parent }) => {
 	});
 	if (publishedOnly) q.set('published', 'only');
 	if (importantOnly) q.set('important', 'only');
+	if (typesSubset) q.set('types', noteTypes.join(','));
 	async function loadOfflineTimeline() {
 		let notes = await offlineNotes.getNotes('recent', journalId);
 		if (publishedOnly) notes = notes.filter((note) => note.published);
 		if (importantOnly) notes = notes.filter((note) => note.important);
+		if (typesSubset) notes = notes.filter((note) => noteTypes.includes(note.kind));
 		const summary = await offlineNotes.getPackSummary(journalId);
 		return {
 			notes,
@@ -38,6 +44,7 @@ export const load: PageLoad = async ({ fetch, url, depends, parent }) => {
 			tag: null,
 			publishedOnly,
 			importantOnly,
+			noteTypes,
 			offlineCopy: true,
 			offlineSavedAt: summary?.savedAt ?? null
 		};
@@ -56,6 +63,7 @@ export const load: PageLoad = async ({ fetch, url, depends, parent }) => {
 				tag: null,
 				publishedOnly,
 				importantOnly,
+				noteTypes,
 				offlineCopy: true,
 				offlineSavedAt: null
 			};
@@ -73,6 +81,7 @@ export const load: PageLoad = async ({ fetch, url, depends, parent }) => {
 			tag: null,
 			publishedOnly,
 			importantOnly,
+			noteTypes,
 			offlineCopy: false,
 			offlineSavedAt: null
 		};
@@ -89,6 +98,7 @@ export const load: PageLoad = async ({ fetch, url, depends, parent }) => {
 		tag: null,
 		publishedOnly,
 		importantOnly,
+		noteTypes,
 		offlineCopy: false,
 		offlineSavedAt: null
 	};

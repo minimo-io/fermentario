@@ -108,7 +108,7 @@ export const SCHEMA = `
 	);
 `;
 
-export type NoteKind = 'note' | 'writing';
+export type NoteKind = 'note' | 'writing' | 'essay';
 
 export interface Note {
 	id: string;
@@ -664,7 +664,7 @@ const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef
 	id: r.id,
 	title: r.title ?? '',
 	content: r.content,
-	kind: r.kind === 'writing' ? 'writing' : 'note',
+	kind: r.kind === 'writing' ? 'writing' : r.kind === 'essay' ? 'essay' : 'note',
 	created_at: r.created_at,
 	updated_at: r.updated_at,
 	featured: r.featured === 1,
@@ -1686,6 +1686,20 @@ export function createJournal(db: SqlDb) {
 	/** Set or clear the optional title. Titles are single-line and capped;
 	 *  only the title column and updated_at change. Returns null when the
 	 *  note does not exist. */
+	/** Change a note's kind. Only the kind column and updated_at change; the
+	 *  title, content and tags stay as they are. Returns null when the note
+	 *  does not exist. */
+	function setNoteKind(id: string, kind: NoteKind): Note | null {
+		const existing = db.prepare('SELECT kind, created_at FROM notes WHERE id = ?').get(id) as
+			| { kind: string; created_at: number }
+			| undefined;
+		if (!existing) return null;
+		if (existing.kind === kind) return getNote(id);
+		const updated = Math.max(Date.now(), existing.created_at + 1);
+		db.prepare('UPDATE notes SET kind = ?, updated_at = ? WHERE id = ?').run(kind, updated, id);
+		return getNote(id);
+	}
+
 	function setNoteTitle(id: string, title: string): Note | null {
 		const existing = db.prepare('SELECT title, created_at FROM notes WHERE id = ?').get(id) as
 			| { title: string; created_at: number }
@@ -1755,22 +1769,26 @@ export function createJournal(db: SqlDb) {
 		};
 	}
 
-	/** Page the private timeline by entry time, independent of the parent note's age. */
-	function listTimelinePage(limit: number, before: number | null, beforeId: string | null, publishedOnly: boolean, importantOnly = false) {
+	/** Page the private timeline by entry time, independent of the parent note's
+	 *  age. `kinds` limits both note rows and comment rows to those parent
+	 *  notes; null (or every kind) means no kind filter. */
+	function listTimelinePage(limit: number, before: number | null, beforeId: string | null, publishedOnly: boolean, importantOnly = false, kinds: NoteKind[] | null = null) {
 		const size = Math.max(1, Math.min(100, Math.trunc(limit)));
 		const published = publishedOnly ? 'AND n.published = 1' : '';
 		const important = importantOnly ? 'AND n.important = 1' : '';
+		const kindList = kinds && kinds.length > 0 && kinds.length < 3 ? kinds : null;
+		const kindSql = kindList ? `AND n.kind IN (${kindList.map(() => '?').join(',')})` : '';
 		const cursor = before !== null && beforeId ? 'WHERE (created_at, id) < (?, ?)' : '';
 		const entries = db.prepare(`
 			SELECT * FROM (
 				SELECT n.id, n.created_at, NULL AS note_id, NULL AS content FROM notes n
-				WHERE n.featured = 0 ${published} ${important}
+				WHERE n.featured = 0 ${published} ${important} ${kindSql}
 				UNION ALL
 				SELECT c.id, c.created_at, c.note_id, c.content FROM note_comments c
-				JOIN notes n ON n.id = c.note_id WHERE 1 = 1 ${published} ${important}
+				JOIN notes n ON n.id = c.note_id WHERE 1 = 1 ${published} ${important} ${kindSql}
 			) ${cursor} ORDER BY created_at DESC, id DESC LIMIT ?
 		`).all<{ id: string; created_at: number; note_id: string | null; content: string | null }>(
-			...(cursor ? [before, beforeId] : []), size + 1
+			...(kindList ?? []), ...(kindList ?? []), ...(cursor ? [before, beforeId] : []), size + 1
 		);
 		const page = entries.slice(0, size);
 		const ids = page.filter((e) => e.note_id === null).map((e) => e.id);
@@ -5899,6 +5917,7 @@ export function createJournal(db: SqlDb) {
 		getNotePhoto,
 		setNoteVideo,
 		setNoteTitle,
+		setNoteKind,
 		setNoteMonospace,
 		setNoteIcon,
 		searchJournal,

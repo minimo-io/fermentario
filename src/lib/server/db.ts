@@ -34,6 +34,7 @@ export const removeNoteCover = bind('removeNoteCover');
 export const getNotePhoto = bind('getNotePhoto');
 export const setNoteVideo = bind('setNoteVideo');
 export const setNoteTitle = bind('setNoteTitle');
+export const setNoteKind = bind('setNoteKind');
 export const setNoteMonospace = bind('setNoteMonospace');
 export const setNoteIcon = bind('setNoteIcon');
 export const searchJournal = bind('searchJournal');

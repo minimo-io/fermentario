@@ -1,4 +1,4 @@
-import type { Note, NoteComment } from '$lib/types';
+import type { Note, NoteComment, NoteKind } from '$lib/types';
 import { loading } from '$lib/loading.svelte';
 
 export const PAGE_SIZE = 50;
@@ -36,6 +36,9 @@ export class NotePager {
 	published: 'only' | null = null;
 	/** `only` limits the pager to important notes (the admin filter pill). */
 	important: 'only' | null = null;
+	/** A kind subset limits the pager to those note types (the Type filter);
+	 *  null shows every type. */
+	kinds: NoteKind[] | null = null;
 	/** Identifies the query the loaded list belongs to. A different key
 	 *  reseeds; the same key merges the fresh first page. */
 	private pageKey: string | null = null;
@@ -56,9 +59,10 @@ export class NotePager {
 	/** Apply a route load's first page. The same query updates known notes,
 	 *  adds new ones and keeps the accumulated pages; a different query (the
 	 *  Published filter) reseeds the list and its cursor. */
-	applyPage(page: NotesPage & { publishedOnly?: boolean; importantOnly?: boolean }, key: string): void {
+	applyPage(page: NotesPage & { publishedOnly?: boolean; importantOnly?: boolean; noteTypes?: NoteKind[] | null }, key: string): void {
 		this.published = page.publishedOnly ? 'only' : null;
 		this.important = page.importantOnly ? 'only' : null;
+		this.kinds = page.noteTypes && page.noteTypes.length > 0 && page.noteTypes.length < 3 ? [...page.noteTypes] : null;
 		if (key !== this.pageKey) {
 			this.pageKey = key;
 			this.seed(page);
@@ -69,7 +73,7 @@ export class NotePager {
 		const known = new Set(this.notes.map((n) => n.id));
 		for (const n of page.notes) if (!known.has(n.id)) merged.push(n);
 		const visible = merged.filter(
-			(n) => (!this.published || n.published) && (!this.important || n.important)
+			(n) => (!this.published || n.published) && (!this.important || n.important) && (!this.kinds || this.kinds.includes(n.kind))
 		);
 		visible.sort(
 			(a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1)
@@ -106,6 +110,7 @@ export class NotePager {
 		if (this.featured) q.set('featured', this.featured);
 		if (this.published) q.set('published', this.published);
 		if (this.important) q.set('important', this.important);
+		if (this.kinds?.length) q.set('types', this.kinds.join(','));
 		const res = await fetch(`/api/notes?${q.toString()}`);
 		if (!res.ok) throw new Error('Failed to load notes.');
 		return (await res.json()) as NotesPage;

@@ -67,7 +67,12 @@ export async function GET({ url }) {
 	const rawImportant = url.searchParams.get('important');
 	const important = rawImportant === 'only' || rawImportant === 'exclude' ? rawImportant : undefined;
 	const rawKind = url.searchParams.get('kind');
-	const kind = rawKind === 'note' || rawKind === 'writing' ? rawKind : undefined;
+	const kind = rawKind === 'note' || rawKind === 'writing' || rawKind === 'essay' ? rawKind : undefined;
+	// Timeline type multiselect: a comma list of kinds. An absent, empty,
+	// invalid-only, or all-kinds value means no kind filter.
+	const rawTypes = url.searchParams.get('types');
+	const validTypes = [...new Set((rawTypes ?? '').split(',').map((s) => s.trim()).filter((s) => s === 'note' || s === 'writing' || s === 'essay'))] as ('note' | 'writing' | 'essay')[];
+	const timelineKinds = rawTypes !== null && validTypes.length > 0 && validTypes.length < 3 ? validTypes : null;
 
 	if (rawTag) {
 		// A tag page is already filtered: the background embedding pass would
@@ -83,7 +88,7 @@ export async function GET({ url }) {
 	}
 
 	const page = url.searchParams.get('view') === 'timeline'
-		? listTimelinePage(limit, before, beforeId, published === 'only', important === 'only')
+		? listTimelinePage(limit, before, beforeId, published === 'only', important === 'only', timelineKinds)
 		: listNotesPage({ limit, before, beforeId, kind, featured, published, important });
 	return json({
 		...page,
@@ -105,7 +110,7 @@ export async function POST({ request }) {
 		return json({ error: 'empty note' }, { status: 400 });
 	}
 	const kind = body?.kind === undefined ? 'note' : body.kind;
-	if (kind !== 'note' && kind !== 'writing') return json({ error: 'invalid note kind' }, { status: 400 });
+	if (kind !== 'note' && kind !== 'writing' && kind !== 'essay') return json({ error: 'invalid note kind' }, { status: 400 });
 	if (body?.title !== undefined && typeof body.title !== 'string') return json({ error: 'title must be text' }, { status: 400 });
 	const { content, tags } = splitHashtags(raw);
 	if (!content) {

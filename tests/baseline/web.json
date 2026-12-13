@@ -913,6 +913,510 @@
 			}
 		}
 	},
+	"POST /api/notes essay with title": {
+		"status": 201,
+		"body": {
+			"note": {
+				"kind": "essay",
+				"title": "An essay draft"
+			}
+		}
+	},
+	"POST /api/notes essay without title": {
+		"status": 201,
+		"body": {
+			"note": {
+				"kind": "essay",
+				"title": ""
+			}
+		}
+	},
+	"PATCH /api/notes/[id] kind to note": {
+		"status": 200,
+		"body": {
+			"note": {
+				"id": "<runtime>",
+				"title": "",
+				"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+				"kind": "note",
+				"created_at": "<runtime>",
+				"updated_at": "<runtime>",
+				"featured": false,
+				"important": false,
+				"video": "",
+				"published": false,
+				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+				"icon": "",
+				"coverId": null,
+				"tags": [],
+				"commentCount": 0,
+				"linkedNotes": []
+			}
+		}
+	},
+	"PATCH /api/notes/[id] kind to essay": {
+		"status": 200,
+		"body": {
+			"note": {
+				"id": "<runtime>",
+				"title": "",
+				"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+				"kind": "essay",
+				"created_at": "<runtime>",
+				"updated_at": "<runtime>",
+				"featured": false,
+				"important": false,
+				"video": "",
+				"published": false,
+				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+				"icon": "",
+				"coverId": null,
+				"tags": [],
+				"commentCount": 0,
+				"linkedNotes": []
+			}
+		}
+	},
+	"PATCH /api/notes/[id] invalid kind": {
+		"status": 400,
+		"body": {
+			"error": "invalid note kind"
+		}
+	},
+	"GET /api/notes?kind=essay": {
+		"status": 200,
+		"body": {
+			"notes": [
+				{
+					"id": "<runtime>",
+					"title": "",
+					"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "An essay draft",
+					"content": "The complete essay text.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete essay text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				}
+			],
+			"hasMore": false,
+			"nextCursor": {
+				"created_at": "<runtime>",
+				"id": "<runtime>"
+			},
+			"count": 10,
+			"tag": null
+		}
+	},
+	"GET /api/notes timeline types=essay": {
+		"status": 200,
+		"body": {
+			"notes": [
+				{
+					"id": "<runtime>",
+					"title": "",
+					"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "An essay draft",
+					"content": "The complete essay text.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete essay text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				}
+			],
+			"comments": [],
+			"hasMore": false,
+			"nextCursor": {
+				"created_at": "<runtime>",
+				"id": "<runtime>"
+			},
+			"count": 10,
+			"tag": null
+		}
+	},
+	"GET /api/notes timeline types=writing,essay": {
+		"status": 200,
+		"body": {
+			"notes": [
+				{
+					"id": "<runtime>",
+					"title": "",
+					"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "An essay draft",
+					"content": "The complete essay text.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete essay text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "A named idea",
+					"content": "The complete idea text.",
+					"kind": "writing",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete idea text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…",
+					"content": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
+					"kind": "writing",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				}
+			],
+			"comments": [],
+			"hasMore": false,
+			"nextCursor": {
+				"created_at": "<runtime>",
+				"id": "<runtime>"
+			},
+			"count": 10,
+			"tag": null
+		}
+	},
+	"GET /api/notes timeline types=bogus": {
+		"status": 200,
+		"body": {
+			"notes": [
+				{
+					"id": "11111111-1111-4111-8111-111111111102",
+					"title": "",
+					"content": "Fixed the broken chair in the hallway.",
+					"kind": "note",
+					"created_at": 1741089600000,
+					"updated_at": 1741089600000,
+					"featured": false,
+					"important": true,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "11111111-1111-4111-8111-111111111101",
+					"title": "",
+					"content": "Went kayaking on the river at dawn.",
+					"kind": "note",
+					"created_at": 1741089600000,
+					"updated_at": 1741089600000,
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
+					"icon": "",
+					"coverId": null,
+					"tags": [
+						"garden"
+					],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "",
+					"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "An essay draft",
+					"content": "The complete essay text.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete essay text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "A named idea",
+					"content": "The complete idea text.",
+					"kind": "writing",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete idea text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…",
+					"content": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
+					"kind": "writing",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "",
+					"content": "Smoke test note about kayaking",
+					"kind": "note",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "Smoke test note about kayaking #garden",
+					"icon": "",
+					"coverId": "<runtime>",
+					"tags": [
+						"garden"
+					],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "11111111-1111-4111-8111-111111111103",
+					"title": "",
+					"content": "Long standup about the migration deadline.",
+					"kind": "note",
+					"created_at": 1740916800000,
+					"updated_at": 1740916800000,
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
+					"icon": "",
+					"coverId": null,
+					"tags": [
+						"work"
+					],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "11111111-1111-4111-8111-111111111104",
+					"title": "",
+					"content": "Finally finished the kayak paddle repair.",
+					"kind": "note",
+					"created_at": 1740312000000,
+					"updated_at": 1740312000000,
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
+					"icon": "",
+					"coverId": null,
+					"tags": [
+						"garden",
+						"work"
+					],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "11111111-1111-4111-8111-111111111105",
+					"title": "",
+					"content": "Old note from last year about kayaking trips.",
+					"kind": "note",
+					"created_at": 1730626200000,
+					"updated_at": 1730626200000,
+					"featured": false,
+					"important": true,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "",
+					"icon": "",
+					"coverId": null,
+					"tags": [
+						"garden"
+					],
+					"commentCount": 0,
+					"linkedNotes": []
+				}
+			],
+			"comments": [],
+			"hasMore": false,
+			"nextCursor": {
+				"created_at": 1730626200000,
+				"id": "11111111-1111-4111-8111-111111111105"
+			},
+			"count": 10,
+			"tag": null
+		}
+	},
 	"GET /api/notes?kind=writing": {
 		"status": 200,
 		"body": {
@@ -963,7 +1467,7 @@
 				"created_at": "<runtime>",
 				"id": "<runtime>"
 			},
-			"count": 8,
+			"count": 10,
 			"tag": null
 		}
 	},
@@ -1108,7 +1612,7 @@
 				"created_at": 1730626200000,
 				"id": "11111111-1111-4111-8111-111111111105"
 			},
-			"count": 8,
+			"count": 10,
 			"tag": null
 		}
 	},
@@ -1155,6 +1659,46 @@
 					"tags": [
 						"garden"
 					],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "",
+					"content": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
+					"commentCount": 0,
+					"linkedNotes": []
+				},
+				{
+					"id": "<runtime>",
+					"title": "An essay draft",
+					"content": "The complete essay text.",
+					"kind": "essay",
+					"created_at": "<runtime>",
+					"updated_at": "<runtime>",
+					"featured": false,
+					"important": false,
+					"video": "",
+					"published": false,
+					"monospace": false,
+					"commentsEnabled": true,
+					"rawContent": "The complete essay text.",
+					"icon": "",
+					"coverId": null,
+					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
 				},
@@ -1294,7 +1838,7 @@
 				"created_at": 1730626200000,
 				"id": "11111111-1111-4111-8111-111111111105"
 			},
-			"count": 8,
+			"count": 10,
 			"tag": null
 		}
 	},
@@ -4165,7 +4709,7 @@
 				},
 				{
 					"day": "2025-03-04",
-					"count": 4
+					"count": 6
 				},
 				{
 					"day": "<runtime>",
@@ -4179,7 +4723,7 @@
 					"sells": 1
 				}
 			],
-			"notes": 9
+			"notes": 11
 		}
 	},
 	"PUT /api/holdings/goals": {
@@ -5584,10 +6128,10 @@
 		"filename": "attachment; filename=\"fermentario-<date>.db\"",
 		"check": {
 			"quickCheck": "ok",
-			"notes": 9,
+			"notes": 11,
 			"writingNotes": 2,
 			"noteHighlights": 1,
-			"fts": 9,
+			"fts": 11,
 			"featured": 1,
 			"videos": 1,
 			"noteComments": 1,
@@ -5631,7 +6175,7 @@
 		],
 		"errors": [],
 		"done": {
-			"notes": 9,
+			"notes": 11,
 			"tags": 5,
 			"todoGroups": 1,
 			"todoItems": 1,
@@ -5686,6 +6230,31 @@
 				"monospace": false,
 				"commentsEnabled": true,
 				"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
+				"icon": "",
+				"coverId": null,
+				"tags": [],
+				"commentCount": 0,
+				"linkedNotes": []
+			}
+		}
+	},
+	"GET /api/notes/[essayId] after restore": {
+		"status": 200,
+		"body": {
+			"note": {
+				"id": "<runtime>",
+				"title": "An essay draft",
+				"content": "The complete essay text.",
+				"kind": "essay",
+				"created_at": "<runtime>",
+				"updated_at": "<runtime>",
+				"featured": false,
+				"important": false,
+				"video": "",
+				"published": false,
+				"monospace": false,
+				"commentsEnabled": true,
+				"rawContent": "The complete essay text.",
 				"icon": "",
 				"coverId": null,
 				"tags": [],
@@ -5792,7 +6361,7 @@
 				"created_at": 1730626200000,
 				"id": "11111111-1111-4111-8111-111111111105"
 			},
-			"count": 9,
+			"count": 11,
 			"tag": null
 		}
 	},

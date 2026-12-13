@@ -2,7 +2,7 @@
  *  create a note: the command, the shortcut and the mini app all open it.
  *  The unsaved draft lives in sessionStorage so a reload does not lose it. */
 
-import type { Note } from '$lib/types';
+import type { Note, NoteKind } from '$lib/types';
 import { showToast } from '$lib/toast.svelte';
 import { invalidateTagChoices } from '$lib/tag-suggest';
 import { splitHashtags } from '$lib/hashtags';
@@ -15,10 +15,17 @@ interface Draft {
 	text: string;
 	createdAt: number | null;
 	icon: string;
+	kind: NoteKind;
+}
+
+const NOTE_KINDS: NoteKind[] = ['note', 'writing', 'essay'];
+
+function asNoteKind(value: unknown): NoteKind {
+	return NOTE_KINDS.includes(value as NoteKind) ? (value as NoteKind) : 'note';
 }
 
 function readDraft(): Draft {
-	if (typeof sessionStorage === 'undefined') return { text: '', createdAt: null, icon: '' };
+	if (typeof sessionStorage === 'undefined') return { text: '', createdAt: null, icon: '', kind: 'note' };
 	try {
 		const raw = sessionStorage.getItem(KEY);
 		if (raw) {
@@ -26,13 +33,14 @@ function readDraft(): Draft {
 			return {
 				text: typeof d.text === 'string' ? d.text : '',
 				createdAt: typeof d.createdAt === 'number' && Number.isFinite(d.createdAt) ? d.createdAt : null,
-				icon: typeof d.icon === 'string' ? d.icon : ''
+				icon: typeof d.icon === 'string' ? d.icon : '',
+				kind: asNoteKind(d.kind)
 			};
 		}
 	} catch {
 		// Corrupt or unavailable storage: start empty.
 	}
-	return { text: '', createdAt: null, icon: '' };
+	return { text: '', createdAt: null, icon: '', kind: 'note' };
 }
 
 function writeDraft(draft: Draft): void {
@@ -58,6 +66,7 @@ class NewNoteStore {
 	text = $state('');
 	createdAt = $state<number | null>(null);
 	icon = $state('');
+	kind = $state<NoteKind>('note');
 	cover = $state<string | null>(null);
 	coverLoading = $state(false);
 	saving = $state(false);
@@ -65,7 +74,7 @@ class NewNoteStore {
 
 	/** The mini-app button shows a dot while an unsaved note is waiting. */
 	get hasDraft(): boolean {
-		return this.text.trim().length > 0 || this.createdAt !== null || this.cover !== null || this.icon !== '';
+		return this.text.trim().length > 0 || this.createdAt !== null || this.cover !== null || this.icon !== '' || this.kind !== 'note';
 	}
 
 	loadDraft() {
@@ -73,6 +82,7 @@ class NewNoteStore {
 		this.text = d.text;
 		this.createdAt = d.createdAt;
 		this.icon = d.icon;
+		this.kind = d.kind;
 	}
 
 	openModal() {
@@ -96,8 +106,13 @@ class NewNoteStore {
 		this.persist();
 	}
 
+	setKind(value: NoteKind) {
+		this.kind = value;
+		this.persist();
+	}
+
 	private persist() {
-		writeDraft({ text: this.text, createdAt: this.createdAt, icon: this.icon });
+		writeDraft({ text: this.text, createdAt: this.createdAt, icon: this.icon, kind: this.kind });
 	}
 
 	close() {
@@ -111,6 +126,7 @@ class NewNoteStore {
 		this.text = '';
 		this.createdAt = null;
 		this.icon = '';
+		this.kind = 'note';
 		this.cover = null;
 		this.error = '';
 		clearStoredDraft();
@@ -136,7 +152,7 @@ class NewNoteStore {
 			const res = await fetch('/api/notes', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: raw, created_at: createdAt, icon: this.icon || undefined, photo: this.cover ?? undefined })
+				body: JSON.stringify({ content: raw, created_at: createdAt, icon: this.icon || undefined, kind: this.kind, photo: this.cover ?? undefined })
 			});
 			const data = (await res.json()) as { note?: Note; error?: string };
 			if (!res.ok || !data.note) throw new Error(data?.error ?? 'Failed to save note.');
@@ -144,6 +160,7 @@ class NewNoteStore {
 			this.text = '';
 			this.createdAt = null;
 			this.icon = '';
+			this.kind = 'note';
 			this.cover = null;
 			clearStoredDraft();
 			this.open = false;

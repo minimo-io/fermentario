@@ -1,5 +1,7 @@
 # Tasks
 
+- 044 [DONE] Add a note-type multiselect filter to the notes timeline
+- 043 [DONE] Add an Essay note type
 - 042 [DONE] Restore a listed journal backup
 - 041 [DONE] Add a Writing list to the Library
 - 040 [IN_PROGRESS] Offline note reading and availability

@@ -11,7 +11,7 @@
 	import { drafts } from '$lib/drafts.svelte';
 	import { sameValues } from '$lib/draft-storage';
 	import { showToast } from '$lib/toast.svelte';
-	import type { Note } from '$lib/types';
+	import type { Note, NoteKind } from '$lib/types';
 
 	let { data } = $props();
 	const app = getContext<AppContext>(APP_KEY);
@@ -22,18 +22,26 @@
 	// svelte-ignore state_referenced_locally
 	let currentNote = $state<Note>(data.note);
 
+	const NOTE_KINDS: NoteKind[] = ['note', 'writing', 'essay'];
+
 	function noteBase(note: Note): Record<string, unknown> {
 		return {
 			title: note.title ?? '',
 			content: noteEditorText(note.content, note.rawContent, note.tags ?? []),
 			video: note.video ? youTubeWatchUrl(note.video) : '',
 			icon: note.icon ?? '',
+			kind: note.kind,
 			date: datetimeLocalValue(note.created_at)
 		};
 	}
 
 	function asText(values: Record<string, unknown>, key: string): string | null {
 		return typeof values[key] === 'string' ? (values[key] as string) : null;
+	}
+
+	function asKind(values: Record<string, unknown>, key: string): NoteKind | null {
+		const value = values[key];
+		return NOTE_KINDS.includes(value as NoteKind) ? (value as NoteKind) : null;
 	}
 
 	function coverOf(values: Record<string, unknown>, fallback: string | null | undefined) {
@@ -63,6 +71,8 @@
 	);
 	// svelte-ignore state_referenced_locally
 	let icon = $state(asText(savedValues ?? {}, 'icon') ?? data.note.icon ?? '');
+	// svelte-ignore state_referenced_locally
+	let kind = $state<NoteKind>(asKind(savedValues ?? {}, 'kind') ?? data.note.kind ?? 'note');
 	let extra = $state<Extra>({
 		// svelte-ignore state_referenced_locally
 		date: typeof savedValues?.date === 'string' ? savedValues.date : datetimeLocalValue(data.note.created_at),
@@ -85,6 +95,7 @@
 		content = noteEditorText(note.content, note.rawContent, note.tags ?? []);
 		video = note.video ? youTubeWatchUrl(note.video) : '';
 		icon = note.icon ?? '';
+		kind = note.kind ?? 'note';
 		extra = { date: datetimeLocalValue(note.created_at), cover: undefined };
 	});
 
@@ -103,10 +114,12 @@
 		const nextContent = asText(values, 'content');
 		const nextVideo = asText(values, 'video');
 		const nextIcon = asText(values, 'icon');
+		const nextKind = asKind(values, 'kind');
 		if (nextTitle !== null) title = nextTitle;
 		if (nextContent !== null) content = nextContent;
 		if (nextVideo !== null) video = nextVideo;
 		if (nextIcon !== null) icon = nextIcon;
+		if (nextKind !== null) kind = nextKind;
 		extra = {
 			date: typeof values.date === 'string' ? values.date : extra.date,
 			cover: coverOf(values, extra.cover)
@@ -117,7 +130,7 @@
 	function persist() {
 		touched = true;
 		const base = noteBase(currentNote);
-		const values: Record<string, unknown> = { title, content, video, icon, date: extra.date };
+		const values: Record<string, unknown> = { title, content, video, icon, kind, date: extra.date };
 		if (extra.cover !== undefined) values.cover = extra.cover;
 		if (extra.cover === undefined && sameValues(values, base)) {
 			if (drafts.has('note', data.note.id)) drafts.clear('note', data.note.id);
@@ -137,6 +150,7 @@
 		content = noteEditorText(currentNote.content, currentNote.rawContent, currentNote.tags ?? []);
 		video = currentNote.video ? youTubeWatchUrl(currentNote.video) : '';
 		icon = currentNote.icon ?? '';
+		kind = currentNote.kind ?? 'note';
 		extra = { date: datetimeLocalValue(currentNote.created_at), cover: undefined };
 		resetToken += 1;
 		savedChanged = false;
@@ -157,9 +171,10 @@
 		createdAt: number,
 		cover: string | null | undefined,
 		nextTitle: string,
-		nextIcon: string
+		nextIcon: string,
+		nextKind: NoteKind
 	) {
-		const saved = await app.notes.onEditNote(currentNote.id, nextContent, nextVideo, createdAt, nextTitle, nextIcon);
+		const saved = await app.notes.onEditNote(currentNote.id, nextContent, nextVideo, createdAt, nextTitle, nextIcon, nextKind);
 		let coverId = saved.coverId ?? null;
 		if (cover !== undefined) {
 			if (cover === null) {
@@ -190,6 +205,7 @@
 		content = noteEditorText(saved.content, saved.rawContent, saved.tags ?? []);
 		video = saved.video ? youTubeWatchUrl(saved.video) : '';
 		icon = saved.icon ?? '';
+		kind = saved.kind ?? 'note';
 		extra = { date: datetimeLocalValue(saved.created_at), cover: undefined };
 		showToast('Note saved. Close it?', 'success', false, {
 			duration: 5000,
@@ -214,6 +230,7 @@
 		{content}
 		{video}
 		{icon}
+		{kind}
 		initialDate={extra.date}
 		initialCover={extra.cover}
 		coverId={currentNote.coverId ?? null}
@@ -231,6 +248,10 @@
 		}}
 		onIcon={(value) => {
 			icon = value;
+			persist();
+		}}
+		onKind={(value) => {
+			kind = value;
 			persist();
 		}}
 		onDraft={onDraftExtra}

@@ -4248,3 +4248,41 @@
   matching; a font-size change does not shorten the stored title text.
 - In Svelte, place `{@const}` directly inside its owning block (such as
   `{#each}`), not inside a nested element.
+
+## A third note kind needs the row mapper, not a migration
+- `notes.kind` is free `TEXT` with no `CHECK`, so a new kind value needs no
+  migration. It does need `rowToNote` to map the new value explicitly; an
+  unmapped value silently falls back to `note`.
+- A kind change is a flags-only PATCH beside `title`: validate the kind once,
+  apply it in both the flags path and the content path, and leave title,
+  content, and tags untouched. Thread the value through the editor draft base
+  and values, or the draft sync will treat it as unchanged.
+- Give essay smoke notes fixed, distinct `created_at` values. Two notes in the
+  same millisecond order by id and make the baseline flaky.
+
+## Timeline filters must ride the pager, not the loaded page
+- The Published and Important pills work through the URL, the route load, and
+  `NotePager.applyPage`/`request`. A new timeline filter must join that same
+  path — page key, merge filter, and load-more query — or pagination and
+  background sync will quietly drop it.
+- The timeline query unions notes and comments. A parent-note filter such as
+  kind must bind its placeholders in both branches, in textual order, or the
+  parameter count drifts by branch.
+- Treat "all values selected" as no filter at every layer (URL, API, pager),
+  and treat an invalid-only filter value as no filter. An empty selection
+  must never become a query that hides everything.
+
+## Dev is the only runtime
+- This app runs only on the local dev server, for local consumption. It never
+  runs in production mode, so `import.meta.env.PROD` guards silently disable
+  features: the Telegram reminder scheduler sat behind one and never sent
+  the morning message, while the on-demand test send kept working.
+- Start background timers unconditionally, but keep one timer across dev
+  module reloads with a `globalThis` flag. A flag alone is not enough: the
+  old interval keeps running the old module's code. Store the timer handle
+  globally and clear-and-replace it on re-import, or edits to the reminder
+  message never reach the running dev server.
+- Telegram HTML messages must escape titles and URLs before building links,
+  and the link footer must point at the running app URL.
+- Reminder messages link to the running dev URL (`FERMENTARIO_PUBLIC_URL`,
+  default the Tailscale dev address) so the phone tap lands on the live app.

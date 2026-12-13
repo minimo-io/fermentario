@@ -1,4 +1,4 @@
-import type { Note } from './types';
+import type { Note, NoteKind } from './types';
 import type { TimelineComment } from './note-pager.svelte';
 
 /** Shared key for the admin shell context. Routes are thin: the `admin`
@@ -19,7 +19,7 @@ export interface NotesContext {
 	loadingMore: boolean;
 	onLoadMore: () => void;
 	onDeleteNote: (id: string) => void;
-	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string) => Promise<Note>;
+	onEditNote: (id: string, content: string, video?: string, createdAt?: number, title?: string, icon?: string, kind?: NoteKind) => Promise<Note>;
 	onToggleMonospace: (note: Note) => Promise<void>;
 	onFeatureNote: (note: Note) => void;
 	onImportantNote: (note: Note) => Promise<Note>;

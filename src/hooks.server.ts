@@ -2,7 +2,7 @@ import { json, redirect, type Handle } from '@sveltejs/kit';
 import { getJournalStatus } from '$lib/server/journal-store';
 import { startTelegramReminderScheduler } from '$lib/server/telegram-reminders';
 
-if (import.meta.env.PROD) startTelegramReminderScheduler();
+startTelegramReminderScheduler();
 
 /**
  * Gate every page and data API on an active journal.

@@ -14,6 +14,7 @@
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import SmilePlus from '@lucide/svelte/icons/smile-plus';
 	import { motionMs } from '$lib/motion';
+	import type { NoteKind } from '$lib/types';
 
 	let textarea = $state<HTMLTextAreaElement | null>(null);
 	const pendingTags = $derived(splitHashtags(newNote.text).tags);
@@ -100,7 +101,7 @@
 			aria-expanded={detailsOpen}
 			onclick={toggleDetails}
 		>
-			<span>{detailsOpen ? 'Hide details' : 'Icon, date and cover'}</span>
+			<span>{detailsOpen ? 'Hide details' : 'Icon, type, date and cover'}</span>
 			<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {detailsOpen ? 'rotate-180' : ''}" />
 		</button>
 		{#if detailsOpen}
@@ -122,6 +123,19 @@
 						<input type="datetime-local" value={dateValue} max={maxDate} aria-label="Note date and time" title="Leave empty to use the current time" class="min-w-0 max-w-[11rem] bg-transparent text-base text-stone-600 outline-none dark:text-stone-300" oninput={(e) => setDate(e.currentTarget.value)} />
 					</label>
 					<span class="text-[11px] text-stone-400">Empty uses now.</span>
+					<label class="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] text-stone-500 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-400">
+						<span class="shrink-0">Type</span>
+						<select
+							aria-label="Note type"
+							value={newNote.kind}
+							onchange={(event) => newNote.setKind(event.currentTarget.value as NoteKind)}
+							class="bg-transparent text-stone-600 outline-none dark:text-stone-300"
+						>
+							<option value="note">Normal note</option>
+							<option value="writing">Writing idea</option>
+							<option value="essay">Essay</option>
+						</select>
+					</label>
 					{#if newNote.cover}
 						<div class="flex items-center gap-2">
 							<img src={newNote.cover} alt="Note cover preview" class="h-10 w-16 rounded-lg object-cover" />

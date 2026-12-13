@@ -760,6 +760,126 @@ volatile.add(titledWritingCreated.body.note.created_at);
 volatile.add(titledWritingCreated.body.note.updated_at);
 results.at(-1)[1].body = { note: { kind: titledWritingCreated.body.note.kind, title: titledWritingCreated.body.note.title } };
 
+const essayCreated = await api(
+	'POST /api/notes essay with title',
+	'/api/notes',
+	json({ kind: 'essay', title: 'An essay draft', content: 'The complete essay text.', created_at: 1741089503000 })
+);
+must(
+	'POST /api/notes essay with title',
+	essayCreated,
+	(r) => r.status === 201 && r.body.note?.kind === 'essay' && r.body.note?.title === 'An essay draft',
+	'keep an explicit essay title'
+);
+const essayId = essayCreated.body.note.id;
+volatile.add(essayId);
+volatile.add(essayCreated.body.note.created_at);
+volatile.add(essayCreated.body.note.updated_at);
+results.at(-1)[1].body = { note: { kind: essayCreated.body.note.kind, title: essayCreated.body.note.title } };
+
+const untitledEssayCreated = await api(
+	'POST /api/notes essay without title',
+	'/api/notes',
+	json({ kind: 'essay', content: `${'E'.repeat(130)}\n\nA second essay paragraph.`, created_at: 1741089504000 })
+);
+must(
+	'POST /api/notes essay without title',
+	untitledEssayCreated,
+	(r) => r.status === 201 && r.body.note?.kind === 'essay' && !r.body.note?.title,
+	'create an essay without deriving a title from its content'
+);
+const untitledEssayId = untitledEssayCreated.body.note.id;
+volatile.add(untitledEssayId);
+volatile.add(untitledEssayCreated.body.note.created_at);
+volatile.add(untitledEssayCreated.body.note.updated_at);
+results.at(-1)[1].body = { note: { kind: untitledEssayCreated.body.note.kind, title: untitledEssayCreated.body.note.title ?? '' } };
+
+const essayAsNote = await api(
+	'PATCH /api/notes/[id] kind to note',
+	`/api/notes/${untitledEssayId}`,
+	json({ kind: 'note' }, 'PATCH')
+);
+must(
+	'PATCH /api/notes/[id] kind to note',
+	essayAsNote,
+	(r) => r.status === 200 && r.body.note?.kind === 'note' && !r.body.note?.title,
+	'change an essay back to a normal note without touching its title'
+);
+volatile.add(essayAsNote.body.note.updated_at);
+
+const essayRestoredKind = await api(
+	'PATCH /api/notes/[id] kind to essay',
+	`/api/notes/${untitledEssayId}`,
+	json({ kind: 'essay' }, 'PATCH')
+);
+must(
+	'PATCH /api/notes/[id] kind to essay',
+	essayRestoredKind,
+	(r) => r.status === 200 && r.body.note?.kind === 'essay',
+	'change a normal note into an essay'
+);
+volatile.add(essayRestoredKind.body.note.updated_at);
+
+const invalidKindPatch = await api(
+	'PATCH /api/notes/[id] invalid kind',
+	`/api/notes/${essayId}`,
+	json({ kind: 'bogus' }, 'PATCH')
+);
+must('PATCH /api/notes/[id] invalid kind', invalidKindPatch, (r) => r.status === 400, '400 for an unsupported note kind on PATCH');
+
+const essayList = await api('GET /api/notes?kind=essay', '/api/notes?kind=essay&limit=100');
+must(
+	'GET /api/notes?kind=essay',
+	essayList,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.length === 2 &&
+		r.body.notes.every((note) => note.kind === 'essay') &&
+		r.body.notes.some((note) => note.id === essayId),
+	'return only essay notes'
+);
+
+const essayTimeline = await api('GET /api/notes timeline types=essay', '/api/notes?view=timeline&featured=exclude&types=essay&limit=100');
+must(
+	'GET /api/notes timeline types=essay',
+	essayTimeline,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.length === 2 &&
+		r.body.notes.every((note) => note.kind === 'essay') &&
+		r.body.notes.some((note) => note.id === essayId),
+	'return only essay notes in the filtered timeline'
+);
+
+const writingEssayTimeline = await api(
+	'GET /api/notes timeline types=writing,essay',
+	'/api/notes?view=timeline&featured=exclude&types=writing,essay&limit=100'
+);
+must(
+	'GET /api/notes timeline types=writing,essay',
+	writingEssayTimeline,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.every((note) => note.kind === 'writing' || note.kind === 'essay') &&
+		r.body.notes?.some((note) => note.kind === 'writing') &&
+		r.body.notes?.some((note) => note.kind === 'essay'),
+	'return writing and essay notes for a two-kind subset'
+);
+
+const bogusTypesTimeline = await api(
+	'GET /api/notes timeline types=bogus',
+	'/api/notes?view=timeline&featured=exclude&types=bogus&limit=100'
+);
+must(
+	'GET /api/notes timeline types=bogus',
+	bogusTypesTimeline,
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.some((note) => note.kind === 'essay') &&
+		r.body.notes?.some((note) => note.kind === 'note'),
+	'treat an invalid types value as no kind filter'
+);
+
 const writingList = await api('GET /api/notes?kind=writing', '/api/notes?kind=writing&limit=100');
 must(
 	'GET /api/notes?kind=writing',
@@ -785,8 +905,11 @@ const writingTimeline = await api(
 must(
 	'GET /api/notes timeline includes writing',
 	writingTimeline,
-	(r) => r.status === 200 && r.body.notes?.some((note) => note.id === writingNoteId && note.kind === 'writing'),
-	'include writing notes in the private note timeline'
+	(r) =>
+		r.status === 200 &&
+		r.body.notes?.some((note) => note.id === writingNoteId && note.kind === 'writing') &&
+		r.body.notes?.some((note) => note.id === essayId && note.kind === 'essay'),
+	'include writing and essay notes in the private note timeline'
 );
 
 const edited = await api(
@@ -3103,6 +3226,17 @@ must(
 	restoredWritingNote,
 	(r) => r.status === 200 && r.body.note?.kind === 'writing' && r.body.note?.title === `${'A'.repeat(59)}…`,
 	'restore the writing type and concise generated title'
+);
+
+const restoredEssayNote = await api(
+	'GET /api/notes/[essayId] after restore',
+	`/api/notes/${essayId}`
+);
+must(
+	'GET /api/notes/[essayId] after restore',
+	restoredEssayNote,
+	(r) => r.status === 200 && r.body.note?.kind === 'essay' && r.body.note?.title === 'An essay draft',
+	'restore the essay type and its title'
 );
 
 const restoredTelegram = await api('GET /api/config/telegram after restore', '/api/config/telegram');

@@ -2,6 +2,10 @@ import { getDb } from './journal-store';
 
 const SERVICE = 'telegram';
 const CHECK_MS = 60_000;
+/** The running app URL linked from reminder messages. The dev server is the
+ *  only runtime, so the default is its Tailscale address; override with
+ *  FERMENTARIO_PUBLIC_URL when the address changes. */
+const APP_URL = (process.env.FERMENTARIO_PUBLIC_URL ?? 'http://100.77.206.41:4173').replace(/\/+$/, '');
 let checking = false;
 
 type ReminderConfig = {
@@ -28,7 +32,7 @@ function currentDayAndMinute(timezone: string): { day: string; minute: number } 
 	};
 }
 
-export async function sendTelegramMessage(token: string, chatId: string, text: string): Promise<void> {
+export async function sendTelegramMessage(token: string, chatId: string, text: string, parseMode?: string): Promise<void> {
 	const testBase = process.env.FERMENTARIO_TEST_OFFLINE === '1'
 		? process.env.FERMENTARIO_TELEGRAM_API_BASE
 		: undefined;
@@ -36,13 +40,55 @@ export async function sendTelegramMessage(token: string, chatId: string, text: s
 	const response = await fetch(`${base.replace(/\/+$/, '')}/bot${token}/sendMessage`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ chat_id: chatId, text }),
+		body: JSON.stringify({ chat_id: chatId, text, ...(parseMode ? { parse_mode: parseMode } : {}) }),
 		signal: AbortSignal.timeout(10_000)
 	});
 	const result = await response.json().catch(() => null) as { ok?: boolean; description?: string } | null;
 	if (!response.ok || !result?.ok) {
 		throw new Error(result?.description || `Telegram returned HTTP ${response.status}.`);
 	}
+}
+
+function escHtml(text: string): string {
+	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function escAttr(text: string): string {
+	return escHtml(text).replace(/"/g, '&quot;');
+}
+
+/** The daily pending-readings message as Telegram HTML: each title links to
+ *  its bookmark URL, and the footer links to the running Library. */
+function pendingReadingsMessage(db: ReturnType<typeof getDb>): string | null {
+	const rows = db.prepare(
+		'SELECT title, url FROM library_bookmarks WHERE is_read = 0 ORDER BY created_at DESC LIMIT 10'
+	).all() as { title: string; url: string }[];
+	const count = Number(db.prepare('SELECT COUNT(*) AS count FROM library_bookmarks WHERE is_read = 0')
+		.get<{ count: number }>()?.count ?? 0);
+	if (count === 0) return null;
+	const bullets = rows.map((row) => {
+		const title = escHtml(row.title || 'Untitled bookmark');
+		const label = row.url ? `<a href="${escAttr(row.url)}">${title}</a>` : title;
+		return `• ${label}`;
+	});
+	const extra = count > rows.length ? `\n…and ${count - rows.length} more.` : '';
+	return `📚 You have ${count} pending reading${count === 1 ? '' : 's'}:\n${bullets.join('\n')}${extra}\n\nOpen the Library: <a href="${APP_URL}/tools/library">${APP_URL}/tools/library</a>`;
+}
+
+async function deliverPendingReadings(db: ReturnType<typeof getDb>): Promise<boolean> {
+	const credentials = db.prepare(
+		'SELECT token, secret FROM api_credentials WHERE service = ?'
+	).get(SERVICE) as { token: string; secret: string } | undefined;
+	if (!credentials) return false;
+	const text = pendingReadingsMessage(db);
+	if (!text) return false;
+	await sendTelegramMessage(credentials.token, credentials.secret, text, 'HTML');
+	return true;
+}
+
+/** Send the pending-readings message now, ignoring the daily schedule. */
+export async function sendPendingReadingsNow(): Promise<boolean> {
+	return deliverPendingReadings(getDb());
 }
 
 async function checkPendingReadings(): Promise<void> {
@@ -65,20 +111,7 @@ async function checkPendingReadings(): Promise<void> {
 		const [hour, minute] = config.send_time.split(':').map(Number);
 		if (now.minute < hour * 60 + minute) return;
 
-		const rows = db.prepare(
-			'SELECT title FROM library_bookmarks WHERE is_read = 0 ORDER BY created_at DESC LIMIT 10'
-		).all() as { title: string }[];
-		const count = Number(db.prepare('SELECT COUNT(*) AS count FROM library_bookmarks WHERE is_read = 0')
-			.get<{ count: number }>()?.count ?? 0);
-		if (count > 0) {
-			const titles = rows.map((row) => `• ${row.title || 'Untitled bookmark'}`).join('\n');
-			const extra = count > rows.length ? `\n…and ${count - rows.length} more.` : '';
-			await sendTelegramMessage(
-				credentials.token,
-				credentials.secret,
-				`📚 You have ${count} pending reading${count === 1 ? '' : 's'}:\n${titles}${extra}\n\nOpen fermentario → Library to continue.`
-			);
-		}
+		await deliverPendingReadings(db);
 		db.prepare('UPDATE telegram_reminder_config SET last_sent_day = ? WHERE id = 1').run(now.day);
 	} catch (error) {
 		// Missing journals are normal during first-run. Telegram or DB errors
@@ -92,7 +125,13 @@ async function checkPendingReadings(): Promise<void> {
 }
 
 export function startTelegramReminderScheduler(): void {
+	// Dev reloads re-import this module. Replace the old interval so the tick
+	// runs this copy of the code, not a stale closure from the old module.
+	const scope = globalThis as Record<string, unknown>;
+	const previous = scope['__fermentarioTelegramSchedulerTimer'] as ReturnType<typeof setInterval> | undefined;
+	if (previous) clearInterval(previous);
 	const timer = setInterval(() => void checkPendingReadings(), CHECK_MS);
 	timer.unref?.();
+	scope['__fermentarioTelegramSchedulerTimer'] = timer;
 	void checkPendingReadings();
 }

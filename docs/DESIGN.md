@@ -505,7 +505,11 @@ sizing. Consult this before changing any of them.
       The idea text appears below the title. These
      are journal notes with `kind: writing`, so they also appear in the admin
      notes timeline with a violet left border and a Writing idea label, distinct
-     from the emerald comment entries.
+     from the emerald comment entries. **Essays** are notes with
+     `kind: essay`. They appear in the same timeline with a pink left border
+     and an Essay label. Essays have no Library list and no first-paragraph
+     title fallback. You choose the type — Normal note, Writing idea, or Essay —
+     in the details section of the new-note modal and the note editor.
    uploads are multipart `POST /api/books` and title/author are parsed from
    the file **in the browser** (epub.js), so the server stores bytes
    verbatim and never unzips. DRM (a zip carrying `encryption.xml`) is
@@ -979,6 +983,14 @@ Do not introduce a new spacing value without checking this table first.
   visible at a glance (soft tints alone read as the same pill). It never uses
   the `stone-900` active fill of the section pills. Unpublishing a note while
   the filter is on removes it from the list at once.
+- **Type pill**: `/admin/notes` also carries a small `Type` pill beside the
+  Published and Important pills. It opens a checkbox panel (Normal note,
+  Writing idea, Essay, each with its timeline color dot) that slides with
+  `motionMs(180)` under a rotating chevron. All three checked is the plain
+  pill and carries no URL parameter; a subset fills the pill dark, names the
+  chosen types, and sets `types=essay,writing` on the shared `NotePager`, so
+  pagination covers the filtered journal. Unchecking the last type resets to
+  all types. The panel closes on Escape or a pointer-down outside it.
 - **Task images**: the `New task` form has the same `Choose image` control as
   `EditNoteDialog` (`fileToPhotoUrl`, then a 28×20 thumbnail with a remove
   button). The item is created first, then the image is posted to

@@ -14,6 +14,7 @@
 	import Star from '@lucide/svelte/icons/star';
 	import Flag from '@lucide/svelte/icons/flag';
 	import PenLine from '@lucide/svelte/icons/pen-line';
+	import ScrollText from '@lucide/svelte/icons/scroll-text';
 	import type { Note } from '$lib/types';
 	import type { TimelineComment } from '$lib/note-pager.svelte';
 	import { goto } from '$app/navigation';
@@ -239,13 +240,14 @@
 						</a>
 					{:else}
 					<div
-						class="rounded-2xl border px-4 py-3 {n.kind === 'writing' ? 'border-l-2 border-l-violet-500 dark:border-l-violet-400' : ''} {n.pending ? 'opacity-60' : ''} {n.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : n.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}"
+						class="rounded-2xl border px-4 py-3 {n.kind === 'writing' ? 'border-l-2 border-l-violet-500 dark:border-l-violet-400' : n.kind === 'essay' ? 'border-l-2 border-l-pink-500 dark:border-l-pink-400' : ''} {n.pending ? 'opacity-60' : ''} {n.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : n.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}"
 						aria-busy={n.pending ? 'true' : undefined}
 					>
 						<div class="flex min-h-7 items-center gap-2 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
 							{#if n.featured}<Star class="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
 							{#if n.important}<Flag class="h-3 w-3 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
 							{#if n.kind === 'writing'}<span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-950/60 dark:text-violet-300"><PenLine class="h-3 w-3" />Writing idea</span>{/if}
+							{#if n.kind === 'essay'}<span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-pink-100 px-2 py-0.5 font-medium text-pink-700 dark:bg-pink-950/60 dark:text-pink-300"><ScrollText class="h-3 w-3" />Essay</span>{/if}
 								{#if n.pending}
 									<span>{n.hour}</span>
 									<LoaderCircle class="ml-auto h-4 w-4 animate-spin" aria-label="Saving" />
