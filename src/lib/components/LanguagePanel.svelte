@@ -4,7 +4,6 @@
 	import { THEME_OPTIONS, type Theme } from '$lib/theme';
 	import { MOTTO_MAX } from '$lib/motto';
 	import NoteFinder from './NoteFinder.svelte';
-	import MantraNotePicker from './MantraNotePicker.svelte';
 
 	type Lang = 'en' | 'es' | 'pt';
 
@@ -16,22 +15,19 @@
 		onNotePreview: (enabled: boolean) => void;
 		sections: { id: string; label: string }[];
 		motto: string;
-		mantraNoteId: string | null;
 		onSave: (p: { entriesLang: Lang }) => void;
 		onWidth: (w: ContentWidth) => void;
 		onSections: (ids: string[]) => void;
 		onTheme: (t: Theme) => void;
-		onSaveReminder: (value: string, mantraNoteId: string | null) => Promise<void>;
+		onSaveReminder: (value: string) => Promise<void>;
 	};
-	let { entriesLang, contentWidth, theme, sections, motto, mantraNoteId, notePreview, onNotePreview, onSave, onWidth, onSections, onTheme, onSaveReminder }: Props = $props();
+	let { entriesLang, contentWidth, theme, sections, motto, notePreview, onNotePreview, onSave, onWidth, onSections, onTheme, onSaveReminder }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let el = $state<Lang>(entriesLang);
 	let saved = $state(false);
 	// svelte-ignore state_referenced_locally
 	let mottoDraft = $state(motto);
-	// svelte-ignore state_referenced_locally
-	let mantraNoteDraft = $state(mantraNoteId);
 	let mottoEl = $state<HTMLTextAreaElement | null>(null);
 	let mottoSaving = $state(false);
 	let mottoSaved = $state(false);
@@ -58,7 +54,7 @@
 		mottoSaved = false;
 		mottoError = '';
 		try {
-			await onSaveReminder(mottoDraft, mantraNoteDraft);
+			await onSaveReminder(mottoDraft);
 			mottoSaved = true;
 			clearTimeout(mottoSavedTimer);
 			mottoSavedTimer = setTimeout(() => (mottoSaved = false), 1500);
@@ -94,13 +90,6 @@
 		></textarea>
 		<NoteFinder textarea={mottoEl} placement="below" />
 	</div>
-	<div class="mt-3 border-t border-stone-200 pt-3 dark:border-stone-800">
-		<MantraNotePicker
-			noteId={mantraNoteDraft}
-			hint="Optional. The Mantra button opens this note as a regular note page."
-			onSelect={(id) => { mantraNoteDraft = id; mottoSaved = false; mottoError = ''; }}
-		/>
-	</div>
 	<div class="mt-3 flex items-center justify-end gap-2">
 		{#if mottoError}<span role="alert" class="mr-auto text-[11px] text-rose-600 dark:text-rose-400">{mottoError}</span>{/if}
 		{#if mottoDraft}
@@ -114,7 +103,7 @@
 		<button
 			type="button"
 			class="rounded-full px-4 py-1.5 text-xs font-medium {mottoSaved ? 'bg-emerald-600 text-white' : 'bg-stone-900 text-white hover:bg-stone-800 dark:bg-stone-700 dark:hover:bg-stone-600'} disabled:opacity-40"
-			disabled={mottoSaving || (mottoDraft.trim() === motto && mantraNoteDraft === mantraNoteId)}
+			disabled={mottoSaving || mottoDraft.trim() === motto}
 			onclick={() => void saveReminder()}
 		>{mottoSaving ? 'Saving…' : mottoSaved ? 'Saved ✓' : 'Save reminder'}</button>
 	</div>

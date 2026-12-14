@@ -3074,13 +3074,13 @@ if (quoteLogResult) {
 const restoreMotto = await api(
 	'PATCH /api/config/admin before export',
 	'/api/config/admin',
-	json({ motto: 'Reminder that must survive a restore', mantraNoteId: noteIdForComment }, 'PATCH')
+	json({ motto: 'Reminder that must survive a restore' }, 'PATCH')
 );
 must(
 	'PATCH /api/config/admin before export',
 	restoreMotto,
-	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore' && r.body.adminConfig?.mantraNoteId === noteIdForComment,
-	'200 with the reminder and Mantra note to restore'
+	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore' && !('mantraNoteId' in r.body.adminConfig),
+	'200 with the reminder to restore and no mantra field'
 );
 volatile.add(restoreMotto.body.adminConfig.updatedAt);
 const exported = await fetch(`${base}/api/export`);
@@ -3249,8 +3249,8 @@ const restoredMotto = await api(
 must(
 	'GET /api/config/admin after restore',
 	restoredMotto,
-	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore' && r.body.adminConfig?.mantraNoteId === noteIdForComment,
-	'200 with the reminder and Mantra note copied from the backup'
+	(r) => r.status === 200 && r.body.adminConfig?.motto === 'Reminder that must survive a restore',
+	'200 with the reminder copied from the backup'
 );
 
 // Read back every section through the API. The counts above prove the rows

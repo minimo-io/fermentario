@@ -4284,5 +4284,14 @@
   message never reach the running dev server.
 - Telegram HTML messages must escape titles and URLs before building links,
   and the link footer must point at the running app URL.
+
+## Renaming a section is not the same as dropping its storage key
+- The Slogan collapsible became Mantra, but its `localStorage` key stayed
+  `ferm:slogan-collapsed`, so the saved collapsed choice survived the rename.
+  Rename the visible label freely; keep the storage key unless you also
+  migrate it.
+- Removing a config field needs no migration when its column is nullable and
+  dormant: stop reading and writing it, keep restore copying it, and old
+  backups keep working.
 - Reminder messages link to the running dev URL (`FERMENTARIO_PUBLIC_URL`,
   default the Tailscale dev address) so the phone tap lands on the live app.

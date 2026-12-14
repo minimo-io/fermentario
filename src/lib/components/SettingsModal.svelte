@@ -25,11 +25,10 @@
 		onNotePreview: (enabled: boolean) => void;
 		sections: { id: string; label: string }[];
 		motto: string;
-		mantraNoteId: string | null;
 		tab: Tab;
 		onTab: (t: Tab) => void;
 		onClose: () => void;
-		onSaveReminder: (value: string, mantraNoteId: string | null) => Promise<void>;
+		onSaveReminder: (value: string) => Promise<void>;
 		onSaveLanguages: (p: { entriesLang: Lang }) => void;
 		onVoice: (voiceURI: string) => void;
 		onWidth: (w: ContentWidth) => void;
@@ -40,7 +39,7 @@
 	};
 	let {
 		entriesLang, voiceURI, contentWidth, theme, sections, notePreview, onNotePreview,
-		motto, mantraNoteId, tab,
+		motto, tab,
 		onTab, onClose, onVoice,
 		onSaveReminder, onSaveLanguages, onWidth, onSections, onTheme, onRestoreStart,
 		onRestoreBackupStart
@@ -90,7 +89,7 @@
 		>
 			<div class="min-w-0">
 				{#if tab === 'general'}
-					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {mantraNoteId} {notePreview} {onNotePreview} {onSaveReminder} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
+					<LanguagePanel {entriesLang} {contentWidth} {theme} {sections} {motto} {notePreview} {onNotePreview} {onSaveReminder} onSave={onSaveLanguages} {onWidth} {onSections} {onTheme} />
 				{:else if tab === 'security'}
 					<SecurityPanel />
 				{:else if tab === 'agents'}

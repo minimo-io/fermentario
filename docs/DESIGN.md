@@ -72,17 +72,18 @@ sizing. Consult this before changing any of them.
   empty; referenced notes and principles share one line below the slogan text.
   The slogan formatter restores safe formatting tags, including `<hr />`, after
   escaping user text.
-  A Slogan toggle collapses the card; remember that choice in
-  `localStorage` (`ferm:slogan-collapsed`). In Settings → General, configure
-  the slogan text and optional Mantra note together under one Save reminder
-  button. Group the Mantra and expand controls side by side at the card's
-  top-right as an absolute overlay that does not change text layout. Mantra opens
-  the configured note page, and expand opens the slogan edge-to-edge at dynamic
-  viewport height. Center the content in a wide readable column, use large but
+  A Mantra toggle collapses the card; remember that choice in
+  `localStorage` (`ferm:slogan-collapsed` — the key keeps its old name so the
+  saved choice survives the rename). In Settings → General, configure the
+  slogan text under one Save reminder button. There is no separate Mantra
+  note: linked notes come from the slogan text itself. Keep the expand
+  control at the card's top-right as an absolute overlay that does not change
+  text layout; expand opens the slogan edge-to-edge at dynamic viewport
+  height. Center the content in a wide readable column, use large but
   restrained serif type, and allow vertical scrolling on short screens. Keep
-  the close button and Escape key. Both controls hide with the card when the
-  section is collapsed. The card never appears on public pages or in the bare
-  EPUB reader.
+  the close button and Escape key. The expand control hides with the card
+  when the section is collapsed. The card never appears on public pages or in
+  the bare EPUB reader.
  - **Settings modal**: keep the panel within the dynamic viewport height.
   On mobile, the title and horizontally scrollable tab row stay fixed while
   the selected settings panel scrolls vertically inside the dialog. Keep the

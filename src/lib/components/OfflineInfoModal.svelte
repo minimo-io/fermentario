@@ -54,7 +54,6 @@
 			</p>
 			<ul class="mt-3 space-y-1.5 text-sm text-stone-700 dark:text-stone-300">
 				<li class="flex justify-between gap-3"><span>Notes linked in Slogan</span><span class="tabular-nums">{summary.availableGroups.slogan.length}</span></li>
-				<li class="flex justify-between gap-3"><span>Mantra note</span><span class="tabular-nums">{summary.availableGroups.mantra.length}</span></li>
 				<li class="flex justify-between gap-3"><span>Featured notes</span><span class="tabular-nums">{summary.availableGroups.featured.length}</span></li>
 				<li class="flex justify-between gap-3"><span>Latest non-featured notes</span><span class="tabular-nums">{summary.availableGroups.recent.length}</span></li>
 			</ul>

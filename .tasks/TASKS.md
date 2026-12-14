@@ -1,5 +1,6 @@
 # Tasks
 
+- 045 [DONE] Rename Slogan to Mantra and remove the Mantra note feature
 - 044 [DONE] Add a note-type multiselect filter to the notes timeline
 - 043 [DONE] Add an Essay note type
 - 042 [DONE] Restore a listed journal backup

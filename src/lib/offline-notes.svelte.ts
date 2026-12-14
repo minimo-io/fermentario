@@ -142,7 +142,6 @@ class OfflineNotesStore {
 	syncing = $state(false);
 	private journalId = '';
 	private sloganIds: string[] = [];
-	private mantraId: string | null = null;
 	private pendingSync = new Map<string, Promise<void>>();
 
 	get activeJournalId(): string {
@@ -159,11 +158,10 @@ class OfflineNotesStore {
 		await this.loadSummary();
 	}
 
-	async activate(journalId: string, sloganIds: string[], mantraId: string | null): Promise<void> {
+	async activate(journalId: string, sloganIds: string[]): Promise<void> {
 		if (!journalId || typeof window === 'undefined') return;
 		this.journalId = journalId;
 		this.sloganIds = [...new Set(sloganIds.filter(Boolean))];
-		this.mantraId = mantraId;
 		try {
 			localStorage.setItem(ACTIVE_JOURNAL_KEY, journalId);
 		} catch {
@@ -212,9 +210,8 @@ class OfflineNotesStore {
 		const existing = this.pendingSync.get(journalId);
 		if (existing) return existing;
 		const sloganIds = [...this.sloganIds];
-		const mantraId = this.mantraId;
 		this.syncing = true;
-		const pending = this.runSync(journalId, sloganIds, mantraId, featuredNotes).finally(() => {
+		const pending = this.runSync(journalId, sloganIds, featuredNotes).finally(() => {
 			if (this.pendingSync.get(journalId) === pending) this.pendingSync.delete(journalId);
 			this.syncing = this.pendingSync.size > 0;
 		});
@@ -225,7 +222,6 @@ class OfflineNotesStore {
 	private async runSync(
 		journalId: string,
 		sloganIds: string[],
-		mantraId: string | null,
 		featuredNotes?: Note[]
 	): Promise<void> {
 		try {
@@ -243,14 +239,16 @@ class OfflineNotesStore {
 			const noteById = new Map<string, Note>();
 			for (const note of [...featured, ...recent]) noteById.set(note.id, note);
 
+			// The mantra group stays in the stored pack shape for old packs,
+			// but nothing populates it any more.
 			const groups: OfflineNoteGroups = {
 				slogan: sloganIds,
-				mantra: mantraId ? [mantraId] : [],
+				mantra: [],
 				featured: featured.map((note) => note.id),
 				recent: recent.map((note) => note.id)
 			};
 			const requestedIds = uniqueIds(groups);
-			const missingLinkedIds = [...new Set([...groups.slogan, ...groups.mantra])]
+			const missingLinkedIds = [...new Set(groups.slogan)]
 				.filter((id) => !noteById.has(id));
 			let incomplete = false;
 			const removedIds = new Set<string>();

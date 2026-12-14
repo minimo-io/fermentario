@@ -83,11 +83,11 @@ function saveConfig(p: Partial<LangConfig>) {
 	if (p.theme !== undefined) applyTheme(p.theme);
 	if (typeof localStorage !== 'undefined') localStorage.setItem('fermentario.config', JSON.stringify(config));
 }
-	async function saveReminder(value: string, mantraNoteId: string | null): Promise<void> {
+	async function saveReminder(value: string): Promise<void> {
 		const res = await fetch('/api/config/admin', {
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ motto: value, mantraNoteId })
+			body: JSON.stringify({ motto: value })
 		});
 		const d = (await res.json().catch(() => null)) as { error?: string; adminConfig?: AdminConfig } | null;
 		if (!res.ok || !d?.adminConfig) throw new Error(d?.error ?? 'Failed to save the reminder.');
@@ -362,9 +362,8 @@ function saveConfig(p: Partial<LangConfig>) {
 		if (!connectivity.initialized) return;
 		void connectivity.online;
 		const sloganIds = adminConfig.links.filter((link) => link.kind === 'note').map((link) => link.id);
-		const mantraId = adminConfig.mantraNoteId;
 		void (async () => {
-			await offlineNotes.activate(data.journalId, sloganIds, mantraId);
+			await offlineNotes.activate(data.journalId, sloganIds);
 			await loadFeatured();
 		})();
 	});
@@ -964,26 +963,19 @@ function saveConfig(p: Partial<LangConfig>) {
 			</div>
 		</header>
 
-		{#if adminConfig.motto || adminConfig.mantraNoteId}
-			<CollapsibleSection label="Slogan" storageKey="ferm:slogan-collapsed">
+		{#if adminConfig.motto}
+			<CollapsibleSection label="Mantra" storageKey="ferm:slogan-collapsed">
 				{#snippet icon()}<Quote class="h-3.5 w-3.5" aria-hidden="true" />{/snippet}
 				<section
 					class="relative mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-5 dark:border-amber-900/60 dark:bg-amber-950/30"
 					aria-label="Reminder"
 				>
 					<div class="absolute right-4 top-3 flex items-center gap-2">
-						{#if adminConfig.mantraNoteId}
-							<a
-								href={`/admin/notes/${adminConfig.mantraNoteId}`}
-								title="Open the Mantra note"
-								class="inline-flex items-center rounded-full border border-amber-500 bg-amber-500 px-3 py-1 text-xs font-semibold tracking-wide text-amber-950 shadow-md shadow-amber-900/20 transition-colors hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:border-amber-300/70 dark:bg-amber-400 dark:text-amber-950 dark:shadow-amber-950/50 dark:hover:bg-amber-300"
-							>Mantra</a>
-						{/if}
 						{#if adminConfig.motto}
 							<button
 								type="button"
 								class="grid h-8 w-8 place-items-center rounded-full text-amber-800 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/50"
-								aria-label="View slogan full screen"
+								aria-label="View mantra full screen"
 								title="View full screen"
 								onclick={() => (showSloganModal = true)}
 							><Maximize2 class="h-4 w-4" /></button>
@@ -1000,23 +992,17 @@ function saveConfig(p: Partial<LangConfig>) {
 				class="fixed inset-0 z-[70] overflow-y-auto bg-amber-50 dark:bg-amber-950"
 				role="dialog"
 				aria-modal="true"
-				aria-label="Slogan"
+				aria-label="Mantra"
 				tabindex="-1"
 				onkeydown={(event) => { if (event.key === 'Escape') showSloganModal = false; }}
 				transition:fade={{ duration: motionMs(BACKDROP_MS) }}
 			>
 				<section class="relative flex min-h-dvh w-full flex-col bg-amber-50 px-6 pb-16 pt-24 dark:bg-amber-950 sm:px-12 sm:pb-20 sm:pt-28" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
 					<div class="absolute right-4 top-4 flex items-center gap-2 sm:right-8 sm:top-8">
-						{#if adminConfig.mantraNoteId}
-							<a
-								href={`/admin/notes/${adminConfig.mantraNoteId}`}
-								class="inline-flex items-center rounded-full border border-amber-300/70 bg-amber-100/70 px-3 py-1.5 text-xs font-medium tracking-wide text-amber-950 hover:bg-amber-200/80 dark:border-amber-800 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900"
-							>Mantra</a>
-						{/if}
 						<button
 							type="button"
 							class="grid h-11 w-11 place-items-center rounded-full text-amber-900/70 hover:bg-amber-100 hover:text-amber-950 dark:text-amber-100/70 dark:hover:bg-amber-900/60 dark:hover:text-amber-50"
-							aria-label="Close full-screen slogan"
+							aria-label="Close full-screen mantra"
 							onclick={() => (showSloganModal = false)}
 						><X class="h-5 w-5" /></button>
 					</div>
@@ -1110,7 +1096,6 @@ function saveConfig(p: Partial<LangConfig>) {
 				entriesLang={config.entriesLang}
 				voiceURI={config.voiceURI}
 				motto={adminConfig.motto}
-				mantraNoteId={adminConfig.mantraNoteId}
 				onSaveReminder={saveReminder}
 				contentWidth={sanitizeContentWidth(config.contentWidth)}
 				sections={orderedSections}
