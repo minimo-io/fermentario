@@ -767,14 +767,15 @@
 {/snippet}
 
 <div>
-	<div class="no-scrollbar -mx-1 mb-4 flex snap-x items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:px-0">
+	<div class="-mx-1 mb-4 flex items-center gap-2 px-1 pb-1 sm:mx-0 sm:px-0">
 		<button
 			type="button"
 			aria-label="New group"
 			title="New group"
-			class="grid h-7 w-7 shrink-0 snap-start place-items-center rounded-full border border-dashed border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-800 dark:hover:text-stone-200"
+			class="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-dashed border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-800 dark:hover:text-stone-200"
 			onclick={() => { newGroup = ''; addingGroup = true; }}
 		><Plus class="h-4 w-4" /></button>
+		<div class="no-scrollbar flex min-w-0 flex-1 snap-x items-center gap-2 overflow-x-auto">
 		<button
 			type="button"
 			aria-label="In-progress tasks"
@@ -816,6 +817,7 @@
 				<button type="button" aria-label="Group actions" class="opacity-60 hover:opacity-100" onclick={() => (menuGroup = g)}><EllipsisVertical class="h-3.5 w-3.5" /></button>
 			</span>
 		{/each}
+		</div>
 	</div>
 
 	{#if progressView}
