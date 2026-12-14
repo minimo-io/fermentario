@@ -51,7 +51,8 @@ sizing. Consult this before changing any of them.
 
 - **Page container** (every route): `mx-auto max-w-2xl px-6 pt-14 pb-24`.
   The width follows the Column width setting (Narrow `max-w-xl`, Standard
-  `max-w-2xl`, Wide `max-w-4xl`); one value drives every route so the heatmap,
+  `max-w-2xl`, Wide `max-w-4xl`; Wide is the default); one value drives every
+  route so the heatmap,
   the timeline and the tag pages line up on desktop. The public pages (`/`,
   `/notes/<id>`, `/tools/<id>`) read the same `fermentario.config` entry on
   mount, so they match `/admin` in the same browser.
