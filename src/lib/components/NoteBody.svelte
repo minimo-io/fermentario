@@ -439,6 +439,25 @@
 {/if}
 
 {#if !preview && (fold.collapsed[note.id] || fold.foldable[note.id])}
+	<!-- The fold lives on its own compact control above the text, never on the
+	text itself and never as a side column: the body stays selectable and keeps
+	the full card width on mobile. -->
+	<div class="mb-0.5 flex items-center">
+		<button
+			type="button"
+			class="-ml-1 inline-flex h-6 items-center gap-1 rounded px-1 text-[11px] font-medium text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:hover:bg-stone-800 dark:hover:text-stone-300"
+			aria-label={fold.collapsed[note.id] ? 'Expand note' : 'Collapse note'}
+			aria-expanded={fold.collapsed[note.id] ? 'false' : 'true'}
+			onclick={() => void fold.toggle(note.id)}
+		>
+			<ChevronDown
+				class="h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none {fold.collapsed[note.id]
+					? '-rotate-90'
+					: ''}"
+			/>
+			{#if fold.collapsed[note.id]}<span>Expand</span>{/if}
+		</button>
+	</div>
 	<div
 		bind:this={fold.foldEls[note.id]}
 		class="transition-[max-height] duration-[180ms] ease-out motion-reduce:transition-none {fold.maxHeights[note.id] !== undefined || fold.collapsed[note.id]
@@ -447,35 +466,17 @@
 		style:max-height={fold.maxHeights[note.id]}
 		ontransitionend={(e) => fold.finishFold(note.id, e)}
 	>
-		<!-- The fold lives on a small chevron, never on the text: the body
-		must stay selectable and copyable everywhere. The chevron stays under
-		one text line so the one-line max-height cap never clips it. -->
-		<div class="flex items-start">
-			<button
-				type="button"
-				class="-ml-1 mt-px grid h-5 w-5 shrink-0 place-items-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:hover:bg-stone-800 dark:hover:text-stone-300"
-				aria-label={fold.collapsed[note.id] ? 'Expand note' : 'Collapse note'}
-				aria-expanded={fold.collapsed[note.id] ? 'false' : 'true'}
-				onclick={() => void fold.toggle(note.id)}
-			>
-				<ChevronDown
-					class="h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none {fold.collapsed[note.id]
-						? '-rotate-90'
-						: ''}"
-				/>
-			</button>
-			<div
-				use:headingActions
-				bind:this={fold.textEls[note.id]}
-				class="note-markdown min-w-0 flex-1 whitespace-normal text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''} {fold.collapsed[
-					note.id
-				] && !fold.unclamped[note.id]
-					? 'line-clamp-1'
-					: ''}"
-				use:highlightEvents
-			>
-				{@html html}
-			</div>
+		<div
+			use:headingActions
+			bind:this={fold.textEls[note.id]}
+			class="note-markdown whitespace-normal text-[15px] leading-snug text-stone-800 dark:text-stone-200 {note.monospace ? 'font-mono' : ''} {fold.collapsed[
+				note.id
+			] && !fold.unclamped[note.id]
+				? 'line-clamp-1'
+				: ''}"
+			use:highlightEvents
+		>
+			{@html html}
 		</div>
 	</div>
 {:else}

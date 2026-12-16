@@ -56,7 +56,7 @@ Notes:
 - Admin list consumers may pass `includeHighlights=1` to `GET /api/notes`; notes with saved private text selections then include `highlights: [{id, quote, prefix, suffix}]`. Public note responses omit these anchors.
 - Delete: `DELETE /api/notes/{id}`.
 - Cover photo: `POST /api/notes/{id}/photo` (`{"photo":"data:image/...;base64,..."}`), `DELETE /api/notes/{id}/photo`, public `GET /api/notes/photos/{photoId}`.
-- Audio attachment (optional, max 10 MB, MP3/M4A/AAC/OGG/WAV/WebM/FLAC): attach on create via `POST /api/notes` using `multipart/form-data` (`audio` file field), or replace/remove via `POST /api/notes/{id}/audio` (`multipart/form-data` `audio` or `file` field) and `DELETE /api/notes/{id}/audio`. Notes carry `audioId` (`string | null`), served with byte-range support at `GET /api/notes/audio/{audioId}`.
+- Audio attachment (optional, max 10 MB, MP3/M4A/AAC/OGG/WAV/WebM/FLAC): attach on create via `POST /api/notes` using `multipart/form-data` (`audio` file field), or replace/remove via `POST /api/notes/{id}/audio` (`multipart/form-data` `audio` or `file` field) and `DELETE /api/notes/{id}/audio`. Notes carry `audioId` (`string | null`), served with byte-range support at `GET /api/notes/audio/{audioId}` (pass `?download=1` for `Content-Disposition: attachment`).
 - Comments: `POST /api/notes/{id}/comments`.
 
 Tags:

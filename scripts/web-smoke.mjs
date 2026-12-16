@@ -732,6 +732,9 @@ volatile.add(uploadedAudio.body.created_at);
 const fetchedAudio = await fetch(`${base}/api/notes/audio/${audioId}`);
 must('GET /api/notes/audio/[audioId]', { status: fetchedAudio.status, acceptRanges: fetchedAudio.headers.get('accept-ranges'), body: Buffer.from(await fetchedAudio.arrayBuffer()) }, (r) => r.status === 200 && r.acceptRanges === 'bytes' && r.body.equals(TINY_WAV), '200 with full audio bytes and Accept-Ranges');
 
+const downloadedAudio = await fetch(`${base}/api/notes/audio/${audioId}?download=1`);
+must('GET /api/notes/audio/[audioId] download', { status: downloadedAudio.status, disposition: downloadedAudio.headers.get('content-disposition'), body: Buffer.from(await downloadedAudio.arrayBuffer()) }, (r) => r.status === 200 && r.disposition === 'attachment; filename="clip.wav"' && r.body.equals(TINY_WAV), '200 with attachment filename');
+
 const rangedAudio = await fetch(`${base}/api/notes/audio/${audioId}`, { headers: { range: 'bytes=0-3' } });
 must('GET /api/notes/audio/[audioId] range', { status: rangedAudio.status, contentRange: rangedAudio.headers.get('content-range'), body: Buffer.from(await rangedAudio.arrayBuffer()) }, (r) => r.status === 206 && r.contentRange === `bytes 0-3/${TINY_WAV.length}` && r.body.equals(TINY_WAV.subarray(0, 4)), '206 Partial Content for byte range');
 

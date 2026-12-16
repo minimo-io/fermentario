@@ -398,30 +398,32 @@
 		</header>{/if}
 
 		<article class="relative rounded-2xl border px-4 py-3 {note.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : note.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}">
-			<div class="flex items-start gap-2">
-				{#if note.featured}<Star class="mt-1 h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
-				{#if note.important}<Flag class="mt-1 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
-				<div class="min-w-0 flex-1">
-					<NoteBody
-						{note}
-						variant="page"
-						showCover={!readOnly}
-						showAudio={!readOnly}
-						enableHighlights={!readOnly}
-						removableTags={!readOnly}
-						onRemoveTag={removeTag}
-						{lang}
-					/>
+			{#if note.featured || note.important || (!fullscreen && !readOnly)}
+				<div class="mb-2 flex min-h-7 items-center gap-2">
+					{#if note.featured}<Star class="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
+					{#if note.important}<Flag class="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
+					{#if !fullscreen && !readOnly}
+						<button
+							type="button"
+							class="-mr-1.5 ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
+							aria-label="Note actions"
+							onclick={() => (menuOpen = true)}
+						>
+							<EllipsisVertical class="h-5 w-5" />
+						</button>
+					{/if}
 				</div>
-				{#if !fullscreen && !readOnly}<button
-						type="button"
-						class="max-sm:absolute max-sm:top-1 max-sm:right-2 max-sm:bg-white/90 dark:max-sm:bg-stone-900/90 grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
-						aria-label="Note actions"
-						onclick={() => (menuOpen = true)}
-					>
-						<EllipsisVertical class="h-5 w-5" />
-					</button>{/if}
-			</div>
+			{/if}
+			<NoteBody
+				{note}
+				variant="page"
+				showCover={!readOnly}
+				showAudio={!readOnly}
+				enableHighlights={!readOnly}
+				removableTags={!readOnly}
+				onRemoveTag={removeTag}
+				{lang}
+			/>
 		</article>
 
 		{#if !fullscreen}<section class="mt-6" aria-label="Comments on this note">

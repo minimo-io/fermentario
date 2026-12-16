@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Download from '@lucide/svelte/icons/download';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
@@ -13,6 +14,9 @@
 	let { audioId = null, src, variant = 'row' }: Props = $props();
 
 	const audioSrc = $derived(src ?? (audioId ? `/api/notes/audio/${encodeURIComponent(audioId)}` : ''));
+	const downloadSrc = $derived(
+		audioId && variant !== 'preview' ? `/api/notes/audio/${encodeURIComponent(audioId)}?download=1` : null
+	);
 	const RATES = [1, 1.5, 2] as const;
 
 	let anchorEl = $state<HTMLDivElement | null>(null);
@@ -33,6 +37,19 @@
 	let floatWidth = $state(0);
 
 	const playbackRate = $derived(RATES[rateIndex] ?? 1);
+	const progressPct = $derived(duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0);
+
+	function syncDuration() {
+		if (!audioEl) return;
+		if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+			duration = audioEl.duration;
+			return;
+		}
+		if (audioEl.seekable && audioEl.seekable.length > 0) {
+			const end = audioEl.seekable.end(audioEl.seekable.length - 1);
+			if (Number.isFinite(end) && end > 0) duration = end;
+		}
+	}
 
 	function formatTime(sec: number): string {
 		if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -91,16 +108,21 @@
 		};
 	});
 
+	let lastSrc = '';
 	$effect(() => {
-		void audioSrc;
+		if (audioSrc === lastSrc) return;
+		lastSrc = audioSrc;
 		playing = false;
 		currentTime = 0;
 		duration = 0;
 		loadError = false;
-		if (audioEl) {
-			audioEl.playbackRate = playbackRate;
-			audioEl.muted = muted;
-		}
+	});
+
+	$effect(() => {
+		if (!audioEl) return;
+		audioEl.playbackRate = playbackRate;
+		audioEl.muted = muted;
+		syncDuration();
 	});
 
 	async function togglePlay() {
@@ -158,15 +180,18 @@
 				src={audioSrc}
 				preload="metadata"
 				onplay={() => (playing = true)}
+				onplaying={() => { playing = true; syncDuration(); }}
 				onpause={() => (playing = false)}
 				onended={() => (playing = false)}
-				ontimeupdate={() => { if (audioEl) currentTime = audioEl.currentTime; }}
-				onloadedmetadata={() => {
-					if (audioEl && Number.isFinite(audioEl.duration)) duration = audioEl.duration;
+				ontimeupdate={() => {
+					if (!audioEl) return;
+					currentTime = audioEl.currentTime;
+					syncDuration();
 				}}
-				ondurationchange={() => {
-					if (audioEl && Number.isFinite(audioEl.duration)) duration = audioEl.duration;
-				}}
+				onloadedmetadata={syncDuration}
+				ondurationchange={syncDuration}
+				oncanplay={syncDuration}
+				onprogress={syncDuration}
 				onerror={() => { playing = false; loadError = true; }}
 			></audio>
 
@@ -190,17 +215,29 @@
 				<span class="shrink-0 text-[11px] font-medium tabular-nums text-stone-500 dark:text-stone-400">
 					{formatTime(currentTime)}
 				</span>
-				<input
-					type="range"
-					min="0"
-					max={duration > 0 ? duration : 0}
-					step="0.1"
-					value={Math.min(currentTime, duration || 0)}
-					disabled={duration <= 0}
-					oninput={seek}
-					aria-label="Audio playback position"
-					class="h-1.5 min-w-0 flex-1 cursor-pointer accent-stone-900 disabled:cursor-default disabled:opacity-40 dark:accent-stone-100"
-				/>
+				<div class="group relative flex h-5 min-w-0 flex-1 items-center">
+					<div class="pointer-events-none h-1.5 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
+						<div class="h-full bg-stone-900 dark:bg-stone-100" style:width="{progressPct}%"></div>
+					</div>
+					{#if duration > 0}
+						<span
+							class="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-stone-900 shadow-sm transition-transform group-hover:scale-110 dark:bg-stone-100"
+							style:left="{progressPct}%"
+							aria-hidden="true"
+						></span>
+					{/if}
+					<input
+						type="range"
+						min="0"
+						max={duration > 0 ? duration : 0}
+						step="0.1"
+						value={Math.min(currentTime, duration || 0)}
+						disabled={duration <= 0}
+						oninput={seek}
+						aria-label="Audio playback position"
+						class="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+					/>
+				</div>
 				<span class="shrink-0 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
 					{duration > 0 ? formatTime(duration) : '--:--'}
 				</span>
@@ -224,6 +261,17 @@
 						<Volume2 class="h-3.5 w-3.5" />
 					{/if}
 				</button>
+			{/if}
+			{#if downloadSrc}
+				<a
+					href={downloadSrc}
+					download
+					class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-stone-400 hover:bg-stone-200/70 hover:text-stone-700 dark:text-stone-500 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+					aria-label="Download audio"
+					title="Download audio"
+				>
+					<Download class="h-3.5 w-3.5" />
+				</a>
 			{/if}
 		</div>
 	</div>

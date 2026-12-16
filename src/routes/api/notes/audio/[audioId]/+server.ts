@@ -1,7 +1,24 @@
 import { getNoteAudio } from '$lib/server/db';
 
+const MIME_EXTENSIONS: Record<string, string> = {
+	'audio/mpeg': 'mp3',
+	'audio/mp4': 'm4a',
+	'audio/aac': 'aac',
+	'audio/ogg': 'ogg',
+	'audio/wav': 'wav',
+	'audio/webm': 'webm',
+	'audio/flac': 'flac'
+};
+
+function downloadFilename(filename: string, mime: string): string {
+	const ext = MIME_EXTENSIONS[mime] ?? 'audio';
+	const clean = filename.replace(/["\r\n\0/\\]+/g, '_').trim();
+	if (!clean) return `note-audio.${ext}`;
+	return /\.[a-z0-9]{2,5}$/i.test(clean) ? clean : `${clean}.${ext}`;
+}
+
 /** Serve a note's audio recording with byte-range support so browsers can seek. */
-export async function GET({ params, request }) {
+export async function GET({ params, request, url }) {
 	const item = getNoteAudio(params.audioId);
 	if (!item) {
 		return new Response('no audio', {
@@ -12,12 +29,17 @@ export async function GET({ params, request }) {
 
 	const total = item.audio.length;
 	const etag = `"${params.audioId}-${item.createdAt}"`;
-	const baseHeaders = {
+	const isDownload = url.searchParams.get('download') === '1';
+	const baseHeaders: Record<string, string> = {
 		'content-type': item.mime,
 		'accept-ranges': 'bytes',
 		'cache-control': 'public, max-age=31536000, immutable',
 		etag
 	};
+	if (isDownload) {
+		baseHeaders['content-disposition'] = `attachment; filename="${downloadFilename(item.filename, item.mime)}"`;
+		baseHeaders['x-content-type-options'] = 'nosniff';
+	}
 
 	const rangeHeader = request.headers.get('range');
 	if (rangeHeader) {
