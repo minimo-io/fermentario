@@ -132,6 +132,8 @@ export interface Note {
 	icon: string;
 	/** Cover photo id, when the note has one. */
 	coverId: string | null;
+	/** Audio attachment id, when the note has one. */
+	audioId: string | null;
 	tags: string[];
 	/** Comments live in note_comments; batched with the tags query. */
 	commentCount?: number;
@@ -659,7 +661,7 @@ export interface HoldingsSummary {
 	displayTotals: { USD: number; BRL: number | null; UYU: number | null };
 }
 
-const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef[] = [], coverId: string | null = null): Note => ({
+const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef[] = [], coverId: string | null = null, audioId: string | null = null): Note => ({
 	id: r.id,
 	title: r.title ?? '',
 	content: r.content,
@@ -675,6 +677,7 @@ const rowToNote = (r: NoteRow, tags: string[] = [], comments = 0, links: LinkRef
 	rawContent: r.raw_content ?? '',
 	icon: r.icon ?? '',
 	coverId,
+	audioId,
 	tags,
 	commentCount: comments,
 	linkedNotes: links
@@ -1003,8 +1006,16 @@ export function createJournal(db: SqlDb) {
 		const comments = commentsByNote(rows);
 		const links = linksByNote(rows);
 		const covers = coversByNote(rows);
+		const audios = audiosByNote(rows);
 		return rows.map((r) =>
-			rowToNote(r, tags.get(r.id) ?? [], comments.get(r.id) ?? 0, links.get(r.id) ?? [], covers.get(r.id) ?? null)
+			rowToNote(
+				r,
+				tags.get(r.id) ?? [],
+				comments.get(r.id) ?? 0,
+				links.get(r.id) ?? [],
+				covers.get(r.id) ?? null,
+				audios.get(r.id) ?? null
+			)
 		);
 	}
 
@@ -1529,6 +1540,19 @@ export function createJournal(db: SqlDb) {
 		return map;
 	}
 
+	/** One audio recording id per note, batched like covers. */
+	function audiosByNote(rows: { id: string }[]): Map<string, string> {
+		const map = new Map<string, string>();
+		if (rows.length === 0) return map;
+		const ids = [...new Set(rows.map((r) => r.id))];
+		const placeholders = ids.map(() => '?').join(',');
+		const found = db
+			.prepare(`SELECT note_id, id FROM note_audio WHERE note_id IN (${placeholders})`)
+			.all(...ids) as unknown as { note_id: string; id: string }[];
+		for (const f of found) map.set(f.note_id, f.id);
+		return map;
+	}
+
 	function createNote(
 		content: string,
 		createdAt: number,
@@ -1536,11 +1560,13 @@ export function createJournal(db: SqlDb) {
 		rawContent = content,
 		icon = '',
 		kind: NoteKind = 'note',
-		title = ''
+		title = '',
+		audio?: { bytes: Uint8Array; mime: string; filename?: string }
 	): Note {
 		const id = crypto.randomUUID();
 		const now = createdAt;
 		const coverId = cover ? crypto.randomUUID() : null;
+		const audioId = audio ? crypto.randomUUID() : null;
 		const cleanTitle = title.replace(/\s+/g, ' ').trim().slice(0, 120);
 		db.transaction(() => {
 			db.prepare('INSERT INTO notes (id, title, content, raw_content, created_at, updated_at, icon, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
@@ -1552,8 +1578,13 @@ export function createJournal(db: SqlDb) {
 					coverId, id, cover.bytes as unknown as string, cover.mime, Date.now()
 				);
 			}
+			if (audio && audioId) {
+				db.prepare('INSERT INTO note_audio (id, note_id, audio, mime, size, filename, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+					audioId, id, audio.bytes as unknown as string, audio.mime, audio.bytes.length, audio.filename ?? '', Date.now()
+				);
+			}
 		});
-		return { id, title: cleanTitle, content, rawContent, icon, created_at: now, updated_at: now, kind, featured: false, important: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, tags: [] };
+		return { id, title: cleanTitle, content, rawContent, icon, created_at: now, updated_at: now, kind, featured: false, important: false, video: '', published: false, monospace: false, commentsEnabled: true, coverId, audioId, tags: [] };
 	}
 
 	function deleteNote(id: string): boolean {
@@ -1673,6 +1704,63 @@ export function createJournal(db: SqlDb) {
 		const bytes = toBytes(r.photo);
 		if (bytes.length === 0) return null;
 		return { photo: bytes, mime: r.mime || 'image/jpeg', createdAt: r.created_at };
+	}
+
+	/** Set (replacing) a note's audio file. Null bytes clear it. */
+	function setNoteAudio(
+		noteId: string,
+		audio: Uint8Array | null,
+		mime: string,
+		filename = ''
+	): { id: string; mime: string; size: number; created_at: number } | null {
+		const exists = db.prepare('SELECT id FROM notes WHERE id = ?').get(noteId) as unknown as { id: string } | undefined;
+		if (!exists) return null;
+		if (audio === null) {
+			db.prepare('DELETE FROM note_audio WHERE note_id = ?').run(noteId);
+			return null;
+		}
+		const id = crypto.randomUUID();
+		const now = Date.now();
+		db.transaction(() => {
+			db.prepare('DELETE FROM note_audio WHERE note_id = ?').run(noteId);
+			db.prepare('INSERT INTO note_audio (id, note_id, audio, mime, size, filename, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+				id,
+				noteId,
+				audio as unknown as string,
+				mime,
+				audio.length,
+				filename,
+				now
+			);
+		});
+		return { id, mime, size: audio.length, created_at: now };
+	}
+
+	/** Remove a note's audio file. True when a row went away. */
+	function removeNoteAudio(noteId: string): boolean {
+		return db.prepare('DELETE FROM note_audio WHERE note_id = ?').run(noteId).changes > 0;
+	}
+
+	/** Audio bytes and metadata by audio id, for streaming and range requests. */
+	function getNoteAudio(audioId: string): { audio: Uint8Array; mime: string; size: number; filename: string; createdAt: number } | null {
+		let r: { audio: unknown; mime: string; size: number; filename: string; created_at: number } | undefined;
+		try {
+			r = db
+				.prepare('SELECT audio, mime, size, filename, created_at FROM note_audio WHERE id = ?')
+				.get(audioId) as unknown as { audio: unknown; mime: string; size: number; filename: string; created_at: number } | undefined;
+		} catch {
+			return null;
+		}
+		if (!r || r.audio === null || r.audio === undefined) return null;
+		const bytes = toBytes(r.audio);
+		if (bytes.length === 0) return null;
+		return {
+			audio: bytes,
+			mime: r.mime || 'audio/mpeg',
+			size: r.size || bytes.length,
+			filename: r.filename || '',
+			createdAt: r.created_at
+		};
 	}
 
 	/** Set or clear the YouTube video id. Empty clears. Like featuring, this
@@ -5915,6 +6003,9 @@ export function createJournal(db: SqlDb) {
 		setNoteCover,
 		removeNoteCover,
 		getNotePhoto,
+		setNoteAudio,
+		removeNoteAudio,
+		getNoteAudio,
 		setNoteVideo,
 		setNoteTitle,
 		setNoteKind,

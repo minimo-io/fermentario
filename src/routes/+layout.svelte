@@ -162,7 +162,7 @@ let showOfflineInfo = $state(false);
 <div inert={screenLock.locked}>
 	{@render children()}
 	{#if connectivity.initialized && !connectivity.online}
-		<div class="fixed inset-x-0 top-0 z-[90] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
+		<div data-fixed-top-obstacle class="fixed inset-x-0 top-0 z-[90] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status">
 			<span>Offline · saved app available; changes that need the server are paused.</span>
 			<button
 				type="button"

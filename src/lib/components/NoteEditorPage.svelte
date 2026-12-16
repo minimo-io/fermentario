@@ -6,12 +6,15 @@
 	import { noteEditorText, splitHashtags } from '$lib/hashtags';
 	import { extractYouTubeId, youTubeWatchUrl } from '$lib/youtube';
 	import { fileToPhotoUrl } from '$lib/stock-photo';
+	import { AUDIO_ACCEPT, formatAudioSize, validateClientAudioFile } from '$lib/note-audio';
 	import NoteFinder from '$lib/components/NoteFinder.svelte';
 	import TagFinder from '$lib/components/TagFinder.svelte';
 	import NoteBody from '$lib/components/NoteBody.svelte';
+	import NoteAudio from '$lib/components/NoteAudio.svelte';
 	import EmojiPicker from '$lib/components/EmojiPicker.svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import FileAudio from '@lucide/svelte/icons/file-audio';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import SmilePlus from '@lucide/svelte/icons/smile-plus';
 	import X from '@lucide/svelte/icons/x';
@@ -25,6 +28,7 @@
 		icon: string;
 		kind: NoteKind;
 		coverId: string | null;
+		audioId: string | null;
 		/** Restored draft values, when the page reopened a saved draft. */
 		initialDate?: string;
 		initialCover?: string | null | undefined;
@@ -35,7 +39,7 @@
 		onKind: (value: NoteKind) => void;
 		/** Date and cover changes, so the route can keep the draft current. */
 		onDraft?: (fields: { date: string; cover: string | null | undefined }) => void;
-		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string, icon: string, kind: NoteKind) => Promise<Note>;
+		onSave: (content: string, video: string, createdAt: number, cover: string | null | undefined, title: string, icon: string, kind: NoteKind, audio: File | null | undefined) => Promise<Note>;
 		onCancel: () => void;
 	};
 	let {
@@ -46,6 +50,7 @@
 		icon,
 		kind,
 		coverId,
+		audioId,
 		initialDate,
 		initialCover,
 		onTitle,
@@ -66,7 +71,7 @@
 	let mobilePreviewOpen = $state(false);
 	// svelte-ignore state_referenced_locally
 	let detailsOpen = $state(
-		Boolean(title.trim() || video.trim() || icon || kind !== 'note' || coverId || initialCover)
+		Boolean(title.trim() || video.trim() || icon || kind !== 'note' || coverId || initialCover || audioId)
 	);
 	let iconPickerOpen = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -79,6 +84,26 @@
 	);
 	// svelte-ignore state_referenced_locally
 	let coverData = $state<string | null | undefined>(initialCover);
+	let audioChoice = $state<File | null | undefined>(undefined);
+	let audioObjectUrl = $state<string | null>(null);
+	$effect(() => {
+		if (!(audioChoice instanceof File)) {
+			audioObjectUrl = null;
+			return;
+		}
+		const url = URL.createObjectURL(audioChoice);
+		audioObjectUrl = url;
+		return () => URL.revokeObjectURL(url);
+	});
+	const audioPreviewUrl = $derived(
+		audioChoice === null
+			? null
+			: audioChoice instanceof File
+				? audioObjectUrl
+				: audioId
+					? `/api/notes/audio/${encodeURIComponent(audioId)}`
+					: null
+	);
 	const pendingTags = $derived(splitHashtags(content).tags);
 	const empty = $derived(splitHashtags(content).content.trim().length === 0);
 	const originalDate = $derived(datetimeLocalValue(note.created_at));
@@ -89,7 +114,8 @@
 		icon === (note.icon ?? '') &&
 		kind === note.kind &&
 		dateValue === originalDate &&
-		coverData === undefined
+		coverData === undefined &&
+		audioChoice === undefined
 	);
 
 	onMount(() => {
@@ -147,6 +173,24 @@
 		notifyDraft();
 	}
 
+	function pickAudio(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const problem = validateClientAudioFile(file);
+		if (problem) {
+			error = problem;
+			return;
+		}
+		audioChoice = file;
+		error = '';
+	}
+
+	function removeAudio() {
+		audioChoice = null;
+	}
+
 	async function save() {
 		if (saving || empty || unchanged) return;
 		saving = true;
@@ -155,10 +199,11 @@
 			const createdAt = dateValue === originalDate
 				? note.created_at
 				: Math.min(datetimeLocalTimestamp(dateValue) ?? Date.now(), Date.now());
-			const saved = await onSave(content.trim(), video.trim(), createdAt, coverData, title.trim(), icon, kind);
+			const saved = await onSave(content.trim(), video.trim(), createdAt, coverData, title.trim(), icon, kind, audioChoice);
 			// The editor stays open: the saved note is the new baseline, so the
-			// stored cover and canonical date are no longer pending changes.
+			// stored cover, audio and canonical date are no longer pending changes.
 			coverData = undefined;
+			audioChoice = undefined;
 			dateValue = datetimeLocalValue(saved.created_at);
 		} catch (cause) {
 			error = (cause as Error)?.message ?? 'Could not save the note.';
@@ -223,7 +268,7 @@
 		aria-expanded={detailsOpen}
 		onclick={toggleDetails}
 	>
-		<span>{detailsOpen ? 'Hide details' : 'Icon, title, type, date, video and cover'}</span>
+		<span>{detailsOpen ? 'Hide details' : 'Icon, title, type, date, video, cover and audio'}</span>
 		<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {detailsOpen ? 'rotate-180' : ''}" />
 	</button>
 
@@ -310,6 +355,28 @@
 				<input type="file" accept="image/*" class="sr-only" onchange={pickCover} />
 			</label>
 		{/if}
+		{#if audioPreviewUrl}
+			<div class="flex min-w-0 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-stone-700 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-200">
+				<FileAudio class="h-3.5 w-3.5 shrink-0" />
+				{#if audioChoice instanceof File}
+					<span class="max-w-[10rem] truncate">{audioChoice.name}</span>
+					<span class="shrink-0 text-[11px] tabular-nums text-stone-400">{formatAudioSize(audioChoice.size)}</span>
+				{:else}
+					<span>Audio attached</span>
+				{/if}
+				<button
+					type="button"
+					class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-stone-400 hover:bg-stone-200/70 hover:text-rose-600 dark:text-stone-500 dark:hover:bg-stone-700 dark:hover:text-rose-400"
+					aria-label="Remove audio"
+					onclick={removeAudio}
+				><X class="h-3.5 w-3.5" /></button>
+			</div>
+		{:else}
+			<label class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-800 dark:text-stone-300 dark:hover:bg-stone-800">
+				<FileAudio class="h-3.5 w-3.5" /> Audio
+				<input type="file" accept={AUDIO_ACCEPT} class="sr-only" onchange={pickAudio} />
+			</label>
+		{/if}
 			</div>
 
 			{#if pendingTags.length > 0}
@@ -348,7 +415,8 @@
 
 {#snippet previewContent()}
 	{#if coverPreview}<img src={coverPreview} alt="Note cover" class="mb-3 max-h-48 w-full rounded-xl object-cover" />{/if}
-	<NoteBody note={{ ...note, id: `preview-${note.id}`, title, content: splitHashtags(content).content, tags: pendingTags, video: extractYouTubeId(video) ?? '', coverId: null }} variant="page" preview />
+	{#if audioPreviewUrl}<NoteAudio src={audioPreviewUrl} variant="preview" />{/if}
+	<NoteBody note={{ ...note, id: `preview-${note.id}`, title, content: splitHashtags(content).content, tags: pendingTags, video: extractYouTubeId(video) ?? '', coverId: null, audioId: null }} variant="page" preview />
 {/snippet}
 
 {#if mobile && mobilePreviewOpen}

@@ -248,6 +248,13 @@ export function copyUploadIntoTarget(
 					SELECT id, note_id, photo, mime, created_at FROM backup.note_photos`
 			);
 		}
+		if (has('note_audio')) {
+			statements.push(
+				'DELETE FROM note_audio',
+				`INSERT INTO note_audio (id, note_id, audio, mime, size, filename, created_at)
+					SELECT id, note_id, audio, mime, size, filename, created_at FROM backup.note_audio`
+			);
+		}
 		if (has('note_comments')) {
 			statements.push(
 				`INSERT INTO note_comments (id, note_id, content, created_at, pinned)

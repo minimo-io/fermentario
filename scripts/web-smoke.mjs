@@ -183,8 +183,8 @@ try {
 		: null;
 	registry.close();
 	// Keep in step with LATEST_SCHEMA_VERSION in src/lib/platform/migrations.ts.
-	if (!journal || journal.state !== 'active' || journal.schema_version !== 60) {
-		console.error('The legacy import did not register an active v60 journal: ' + JSON.stringify(journal));
+	if (!journal || journal.state !== 'active' || journal.schema_version !== 61) {
+		console.error('The legacy import did not register an active v61 journal: ' + JSON.stringify(journal));
 		stop();
 		process.exit(1);
 	}
@@ -708,6 +708,51 @@ volatile.add(created.body.note.created_at);
 volatile.add(created.body.note.updated_at);
 const createdCover = await fetch(`${base}/api/notes/photos/${created.body.note.coverId}`);
 must('GET new note cover', { status: createdCover.status, body: Buffer.from(await createdCover.arrayBuffer()) }, (r) => r.status === 200 && r.body.equals(Buffer.from(TINY_COVER.split(',')[1], 'base64')), '200 with the original image bytes');
+
+// Note audio: upload, byte-range stream, invalid rejection and delete.
+const TINY_WAV = Buffer.from([
+	0x52, 0x49, 0x46, 0x46, 0x28, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+	0x66, 0x6d, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
+	0x40, 0x1f, 0x00, 0x00, 0x40, 0x1f, 0x00, 0x00, 0x01, 0x00, 0x08, 0x00,
+	0x64, 0x61, 0x74, 0x61, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+]);
+const badAudioForm = new FormData();
+badAudioForm.set('audio', new Blob(['not audio'], { type: 'audio/mpeg' }), 'bad.mp3');
+const badAudioUpload = await fetch(`${base}/api/notes/${id}/audio`, { method: 'POST', headers: { origin: base }, body: badAudioForm });
+must('POST /api/notes/[id]/audio invalid', { status: badAudioUpload.status }, (r) => r.status === 400, '400 for invalid audio bytes');
+
+const audioForm = new FormData();
+audioForm.set('audio', new Blob([TINY_WAV], { type: 'audio/wav' }), 'clip.wav');
+const uploadedAudio = await api('POST /api/notes/[id]/audio', `/api/notes/${id}/audio`, { method: 'POST', headers: { origin: base }, body: audioForm });
+must('POST /api/notes/[id]/audio', uploadedAudio, (r) => r.status === 201 && !!r.body.id && r.body.mime === 'audio/wav' && r.body.size === TINY_WAV.length, '201 with stored audio metadata');
+const audioId = uploadedAudio.body.id;
+volatile.add(audioId);
+volatile.add(uploadedAudio.body.created_at);
+
+const fetchedAudio = await fetch(`${base}/api/notes/audio/${audioId}`);
+must('GET /api/notes/audio/[audioId]', { status: fetchedAudio.status, acceptRanges: fetchedAudio.headers.get('accept-ranges'), body: Buffer.from(await fetchedAudio.arrayBuffer()) }, (r) => r.status === 200 && r.acceptRanges === 'bytes' && r.body.equals(TINY_WAV), '200 with full audio bytes and Accept-Ranges');
+
+const rangedAudio = await fetch(`${base}/api/notes/audio/${audioId}`, { headers: { range: 'bytes=0-3' } });
+must('GET /api/notes/audio/[audioId] range', { status: rangedAudio.status, contentRange: rangedAudio.headers.get('content-range'), body: Buffer.from(await rangedAudio.arrayBuffer()) }, (r) => r.status === 206 && r.contentRange === `bytes 0-3/${TINY_WAV.length}` && r.body.equals(TINY_WAV.subarray(0, 4)), '206 Partial Content for byte range');
+
+const badRangeAudio = await fetch(`${base}/api/notes/audio/${audioId}`, { headers: { range: 'bytes=999-1000' } });
+must('GET /api/notes/audio/[audioId] bad range', { status: badRangeAudio.status }, (r) => r.status === 416, '416 for out-of-bounds range');
+
+const deletedAudio = await api('DELETE /api/notes/[id]/audio', `/api/notes/${id}/audio`, { method: 'DELETE' });
+must('DELETE /api/notes/[id]/audio', deletedAudio, (r) => r.status === 200 && r.body.ok, '200 after removing audio');
+const missingAudio = await fetch(`${base}/api/notes/audio/${audioId}`);
+must('GET deleted /api/notes/audio/[audioId]', { status: missingAudio.status }, (r) => r.status === 404, '404 after removing audio');
+
+const createWithAudioForm = new FormData();
+createWithAudioForm.set('content', 'Atomic audio note');
+createWithAudioForm.set('audio', new Blob([TINY_WAV], { type: 'audio/wav' }), 'atomic.wav');
+const createdWithAudio = await fetch(`${base}/api/notes`, { method: 'POST', headers: { origin: base }, body: createWithAudioForm });
+const createdWithAudioBody = await createdWithAudio.json();
+must('POST /api/notes multipart with audio', { status: createdWithAudio.status, note: createdWithAudioBody.note }, (r) => r.status === 201 && !!r.note?.audioId, '201 with note and audioId in one transaction');
+const atomicAudioFetch = await fetch(`${base}/api/notes/audio/${createdWithAudioBody.note.audioId}`);
+must('GET atomic note audio', { status: atomicAudioFetch.status, body: Buffer.from(await atomicAudioFetch.arrayBuffer()) }, (r) => r.status === 200 && r.body.equals(TINY_WAV), '200 with uploaded audio bytes');
+const deleteAtomic = await fetch(`${base}/api/notes/${createdWithAudioBody.note.id}`, { method: 'DELETE' });
+must('DELETE atomic audio note', { status: deleteAtomic.status }, (r) => r.status === 200, '200 cleaning up atomic audio note');
 
 const invalidNoteKind = await api(
 	'POST /api/notes invalid kind',

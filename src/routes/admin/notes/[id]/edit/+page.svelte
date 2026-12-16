@@ -172,7 +172,8 @@
 		cover: string | null | undefined,
 		nextTitle: string,
 		nextIcon: string,
-		nextKind: NoteKind
+		nextKind: NoteKind,
+		audio: File | null | undefined
 	) {
 		const saved = await app.notes.onEditNote(currentNote.id, nextContent, nextVideo, createdAt, nextTitle, nextIcon, nextKind);
 		let coverId = saved.coverId ?? null;
@@ -194,10 +195,30 @@
 				coverId = photo.id as string;
 			}
 		}
+		let audioId = saved.audioId ?? null;
+		if (audio !== undefined) {
+			if (audio === null) {
+				const response = await fetch(`/api/notes/${saved.id}/audio`, { method: 'DELETE' });
+				if (!response.ok) throw new Error('Could not remove the audio file.');
+				app.notes.onAudioNote(saved, null);
+				audioId = null;
+			} else {
+				const form = new FormData();
+				form.set('audio', audio);
+				const response = await fetch(`/api/notes/${saved.id}/audio`, {
+					method: 'POST',
+					body: form
+				});
+				const uploaded = await response.json();
+				if (!response.ok) throw new Error(uploaded?.error ?? 'Could not save the audio file.');
+				app.notes.onAudioNote(saved, uploaded.id as string);
+				audioId = uploaded.id as string;
+			}
+		}
 		// The saved note is now the source of truth; the draft is obsolete.
 		drafts.clear('note', currentNote.id);
 		savedChanged = false;
-		currentNote = { ...saved, coverId };
+		currentNote = { ...saved, coverId, audioId };
 		// Normalize the editor to what the server stored (trimmed title,
 		// canonical YouTube URL, current date when the field was empty), so
 		// the same values are not treated as pending changes.
@@ -234,6 +255,7 @@
 		initialDate={extra.date}
 		initialCover={extra.cover}
 		coverId={currentNote.coverId ?? null}
+		audioId={currentNote.audioId ?? null}
 		onTitle={(value) => {
 			title = value;
 			persist();

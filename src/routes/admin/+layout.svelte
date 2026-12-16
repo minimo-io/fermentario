@@ -532,6 +532,12 @@ function saveConfig(p: Partial<LangConfig>) {
 		void offlineNotes.saveCopy({ ...n, coverId });
 	}
 
+	function handleAudio(n: Note, audioId: string | null) {
+		pager.patch({ ...n, audioId });
+		featured = featured.map((f) => (f.id === n.id ? { ...f, audioId } : f));
+		void offlineNotes.saveCopy({ ...n, audioId });
+	}
+
 	let holdings = $state<HoldingsSummary | null>(null);
 	let holdingsRefreshing = $state(false);
 	let marketRefreshing = $state(false);
@@ -874,6 +880,7 @@ function saveConfig(p: Partial<LangConfig>) {
 			onPublishNote: handlePublish,
 			onToggleComments: handleToggleComments,
 			onCoverNote: handleCover,
+			onAudioNote: handleAudio,
 			onRemoveTag: removeTag
 		},
 		display: {

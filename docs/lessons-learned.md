@@ -1,5 +1,23 @@
 # Lessons Learned
 
+## Service worker must bypass Vite dev assets
+- Skip `/node_modules/`, `/@`, `/src/`, and `/.svelte-kit/` in
+  `src/service-worker.ts` and skip `PAGE_CACHE` when `build.length === 0`.
+  Otherwise stale HTML caches old `?v=...` Vite optimize hashes that return
+  `504 Outdated Optimize Dep`, which Firefox surfaces as `NS_ERROR_CORRUPTED_CONTENT`.
+- Always fall back to `Response.error()` instead of `undefined` inside
+  `event.respondWith`.
+
+## Note audio attachments and scroll-docked player
+- Keep the single `<audio>` node mounted inside one element when switching
+  between inline and fixed positioning; remounting through `{#if}` breaks
+  active playback on scroll.
+- Listen for `scroll` with `{ capture: true, passive: true }` on `window` so
+  both document scrolling and fullscreen `<main>` scrolling update the dock,
+  and reserve the player's height on its anchor wrapper to avoid layout jumps.
+- Serve note audio with HTTP `Range` (`206 Partial Content`) and
+  `Accept-Ranges: bytes` so browsers can seek inside SQLite-backed blobs.
+
 ## Heatmap color intensity uses opacity
 - Scale active note-day opacity up with its count. Use the neutral cell as the
   base so low counts stay light in both themes.

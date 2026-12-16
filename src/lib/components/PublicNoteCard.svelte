@@ -1,6 +1,7 @@
 <script lang="ts">
 	import NoteLinkPills from '$lib/components/NoteLinkPills.svelte';
 	import NoteCover from '$lib/components/NoteCover.svelte';
+	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import type { Note } from '$lib/types';
 
 	// The public list is a blog list: title or excerpt, never the rendered
@@ -31,9 +32,13 @@
 		>{#if note.icon}<span class="mr-1.5 align-[-0.1em]" aria-hidden="true">{note.icon}</span>{/if}{excerpt(note.content)}</a
 		>
 	{/if}
-	<p class="mt-1 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
-		{new Date(note.created_at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}
-		{#if (note.commentCount ?? 0) > 0} · {note.commentCount} comments{/if}
+	<p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
+		<span>{new Date(note.created_at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}{#if (note.commentCount ?? 0) > 0} · {note.commentCount} comments{/if}</span>
+		{#if note.audioId}
+			<span class="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-1.5 py-px text-[10px] font-medium text-stone-600 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300">
+				<Volume2 class="h-2.5 w-2.5" aria-hidden="true" /> Audio
+			</span>
+		{/if}
 	</p>
 	{#if (note.linkedNotes?.length ?? 0) > 0}
 		<div class="mt-1.5">

@@ -5,11 +5,13 @@
 	import { datetimeLocalTimestamp, datetimeLocalValue } from '$lib/datetime';
 	import { splitHashtags } from '$lib/hashtags';
 	import { fileToPhotoUrl } from '$lib/stock-photo';
+	import { AUDIO_ACCEPT, formatAudioSize, validateClientAudioFile } from '$lib/note-audio';
 	import TagFinder from '$lib/components/TagFinder.svelte';
 	import NoteFinder from '$lib/components/NoteFinder.svelte';
 	import EmojiPicker from '$lib/components/EmojiPicker.svelte';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import FileAudio from '@lucide/svelte/icons/file-audio';
 	import X from '@lucide/svelte/icons/x';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import SmilePlus from '@lucide/svelte/icons/smile-plus';
@@ -53,6 +55,20 @@
 		} finally {
 			newNote.coverLoading = false;
 		}
+	}
+
+	function pickAudio(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const problem = validateClientAudioFile(file);
+		if (problem) {
+			newNote.error = problem;
+			return;
+		}
+		newNote.audio = file;
+		newNote.error = '';
 	}
 
 	function toggleDetails() {
@@ -101,7 +117,7 @@
 			aria-expanded={detailsOpen}
 			onclick={toggleDetails}
 		>
-			<span>{detailsOpen ? 'Hide details' : 'Icon, type, date and cover'}</span>
+			<span>{detailsOpen ? 'Hide details' : 'Icon, type, date, cover and audio'}</span>
 			<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {detailsOpen ? 'rotate-180' : ''}" />
 		</button>
 		{#if detailsOpen}
@@ -146,6 +162,20 @@
 						<label class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-800 dark:text-stone-300 dark:hover:bg-stone-800">
 							<ImagePlus class="h-3.5 w-3.5" /> {newNote.coverLoading ? 'Loading…' : 'Cover'}
 							<input type="file" accept="image/*" class="sr-only" disabled={newNote.coverLoading || newNote.saving} onchange={pickCover} />
+						</label>
+					{/if}
+					{#if newNote.audio}
+						<div class="flex min-w-0 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-stone-700 dark:border-stone-800 dark:bg-stone-800/50 dark:text-stone-200">
+							<FileAudio class="h-3.5 w-3.5 shrink-0" />
+							<span class="max-w-[10rem] truncate">{newNote.audio.name}</span>
+							<span class="shrink-0 text-[11px] tabular-nums text-stone-400">{formatAudioSize(newNote.audio.size)}</span>
+							<button type="button" class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-stone-400 hover:bg-stone-200/70 hover:text-rose-600 dark:text-stone-500 dark:hover:bg-stone-700 dark:hover:text-rose-400" aria-label="Remove audio" onclick={() => (newNote.audio = null)}><X class="h-3.5 w-3.5" /></button>
+						</div>
+						<span class="text-[11px] text-stone-400">The audio stays until you reload.</span>
+					{:else}
+						<label class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-800 dark:text-stone-300 dark:hover:bg-stone-800">
+							<FileAudio class="h-3.5 w-3.5" /> Audio
+							<input type="file" accept={AUDIO_ACCEPT} class="sr-only" disabled={newNote.saving} onchange={pickAudio} />
 						</label>
 					{/if}
 				</div>

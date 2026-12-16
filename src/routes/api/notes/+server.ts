@@ -12,6 +12,7 @@ import {
 import { splitHashtags } from '$lib/hashtags';
 import { extractYouTubeId } from '$lib/youtube';
 import { decodePhotoUrl } from '$lib/stock-photo';
+import { MAX_AUDIO_BYTES, validateAudioUpload } from '$lib/note-audio';
 import { normalizeIcon } from '$lib/note-icon';
 import { writingTitleFromText } from '$lib/writing-title';
 
@@ -100,10 +101,32 @@ export async function GET({ url }) {
 
 export async function POST({ request }) {
 	let body: { content?: unknown; photo?: unknown; created_at?: unknown; icon?: unknown; video?: unknown; kind?: unknown; title?: unknown };
-	try {
-		body = await request.json();
-	} catch {
-		return json({ error: 'invalid body' }, { status: 400 });
+	let audioFile: File | null = null;
+	const contentType = request.headers.get('content-type') ?? '';
+	if (contentType.includes('multipart/form-data')) {
+		const form = await request.formData().catch(() => null);
+		if (!form) return json({ error: 'invalid body' }, { status: 400 });
+		const entry = form.get('audio');
+		if (entry !== null) {
+			if (!(entry instanceof File)) return json({ error: 'invalid audio file' }, { status: 400 });
+			if (entry.size > MAX_AUDIO_BYTES) return json({ error: 'Audio file is larger than 10 MB.' }, { status: 400 });
+			audioFile = entry;
+		}
+		body = {
+			content: form.get('content') ?? undefined,
+			photo: form.get('photo') ?? undefined,
+			created_at: form.get('created_at') ?? undefined,
+			icon: form.get('icon') ?? undefined,
+			video: form.get('video') ?? undefined,
+			kind: form.get('kind') ?? undefined,
+			title: form.get('title') ?? undefined
+		};
+	} else {
+		try {
+			body = await request.json();
+		} catch {
+			return json({ error: 'invalid body' }, { status: 400 });
+		}
 	}
 	const raw = String(body?.content ?? '').trim();
 	if (!raw) {
@@ -122,11 +145,18 @@ export async function POST({ request }) {
 			return json({ error: 'photo must be a JPEG, PNG or WebP data URL under 4 MB' }, { status: 400 });
 		}
 	}
+	let audio: { bytes: Uint8Array; mime: string; filename: string } | undefined;
+	if (audioFile) {
+		const bytes = new Uint8Array(await audioFile.arrayBuffer());
+		const checked = validateAudioUpload(bytes, audioFile.type, audioFile.name);
+		if (!checked.ok) return json({ error: checked.error }, { status: 400 });
+		audio = { bytes, mime: checked.mime, filename: checked.filename };
+	}
 	const created = Number(body?.created_at) || Date.now();
 	const icon = normalizeIcon(body?.icon);
 	const requestedTitle = typeof body?.title === 'string' ? body.title.trim() : '';
 	const title = requestedTitle || (kind === 'writing' ? writingTitleFromText(raw) : '');
-	const note = createNote(content, created, cover ?? undefined, raw, icon, kind, title);
+	const note = createNote(content, created, cover ?? undefined, raw, icon, kind, title, audio);
 	if (typeof body?.video === 'string' && body.video.trim()) {
 		const id = extractYouTubeId(body.video);
 		if (!id) return json({ error: 'not a YouTube URL' }, { status: 400 });

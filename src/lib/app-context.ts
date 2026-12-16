@@ -26,6 +26,7 @@ export interface NotesContext {
 	onPublishNote: (note: Note) => void;
 	onToggleComments: (note: Note) => Promise<void>;
 	onCoverNote: (note: Note, coverId: string | null) => void;
+	onAudioNote: (note: Note, audioId: string | null) => void;
 	onRemoveTag: (noteId: string, tag: string) => void;
 }
 

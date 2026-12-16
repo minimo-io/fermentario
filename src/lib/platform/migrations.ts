@@ -1212,6 +1212,26 @@ const writingNotes: Migration = {
 	}
 };
 
+/** One optional audio recording per note, stored in the journal so backups carry it. */
+const noteAudio: Migration = {
+	version: 61,
+	name: 'note-audio',
+	up(db) {
+		db.exec(`
+			CREATE TABLE IF NOT EXISTS note_audio (
+				id         TEXT PRIMARY KEY,
+				note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+				audio      BLOB NOT NULL,
+				mime       TEXT NOT NULL,
+				size       INTEGER NOT NULL,
+				filename   TEXT NOT NULL DEFAULT '',
+				created_at INTEGER NOT NULL
+			);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_note_audio_note ON note_audio (note_id);
+		`);
+	}
+};
+
 export const MIGRATIONS: Migration[] = [
 	baseline,
 	commentPins,
@@ -1272,7 +1292,8 @@ export const MIGRATIONS: Migration[] = [
 	screenLock,
 	tagDescriptions,
 	noteImportance,
-	writingNotes
+	writingNotes,
+	noteAudio
 ];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
 

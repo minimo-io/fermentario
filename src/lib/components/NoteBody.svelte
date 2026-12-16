@@ -4,6 +4,7 @@
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import NoteLinkPills from '$lib/components/NoteLinkPills.svelte';
 	import NoteCover from '$lib/components/NoteCover.svelte';
+	import NoteAudio from '$lib/components/NoteAudio.svelte';
 	import { getNoteHeadings, renderNoteContent, type NoteHeading } from '$lib/note-links';
 	import { createNoteFold } from '$lib/note-fold.svelte';
 	import type { Note, NoteTextHighlight } from '$lib/types';
@@ -24,6 +25,7 @@
 		publicUi?: boolean;
 		preview?: boolean;
 		showCover?: boolean;
+		showAudio?: boolean;
 		removableTags?: boolean;
 		enableHighlights?: boolean;
 		onRemoveTag?: (tag: string) => void;
@@ -35,6 +37,7 @@
 		publicUi = false,
 		preview = false,
 		showCover = true,
+		showAudio = true,
 		removableTags = false,
 		enableHighlights = false,
 		onRemoveTag
@@ -395,6 +398,10 @@
 
 {#if note.coverId && showCover}
 	<NoteCover coverId={note.coverId} {variant} />
+{/if}
+
+{#if note.audioId && showAudio && !preview}
+	<NoteAudio audioId={note.audioId} {variant} />
 {/if}
 
 {#if note.icon}

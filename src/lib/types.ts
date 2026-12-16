@@ -51,6 +51,7 @@ export interface Note {
 	/** Optional single emoji shown above the title. */
 	icon?: string;
 	coverId?: string | null;
+	audioId?: string | null;
 	commentCount?: number;
 	linkedNotes?: LinkRef[];
 	/** Saved private text selections included by admin list requests that opt in. */

@@ -71,7 +71,7 @@
 
 		<div class="mt-4 space-y-2 border-t border-stone-200 pt-3 text-xs leading-relaxed text-stone-500 dark:border-stone-800 dark:text-stone-400">
 			<p>Offline copies are read-only. You need internet to edit notes, change settings, or add comments.</p>
-			<p>Note text and saved comments are available. Comments may be out of date; cover images are not saved offline.</p>
+			<p>Note text and saved comments are available. Comments may be out of date; cover images and audio are not saved offline.</p>
 			<p>The pack is stored in this browser. If you lock the app, reconnect before you unlock it.</p>
 		</div>
 

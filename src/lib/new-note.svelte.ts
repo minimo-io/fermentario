@@ -69,12 +69,13 @@ class NewNoteStore {
 	kind = $state<NoteKind>('note');
 	cover = $state<string | null>(null);
 	coverLoading = $state(false);
+	audio = $state<File | null>(null);
 	saving = $state(false);
 	error = $state('');
 
 	/** The mini-app button shows a dot while an unsaved note is waiting. */
 	get hasDraft(): boolean {
-		return this.text.trim().length > 0 || this.createdAt !== null || this.cover !== null || this.icon !== '' || this.kind !== 'note';
+		return this.text.trim().length > 0 || this.createdAt !== null || this.cover !== null || this.audio !== null || this.icon !== '' || this.kind !== 'note';
 	}
 
 	loadDraft() {
@@ -128,6 +129,7 @@ class NewNoteStore {
 		this.icon = '';
 		this.kind = 'note';
 		this.cover = null;
+		this.audio = null;
 		this.error = '';
 		clearStoredDraft();
 	}
@@ -149,11 +151,23 @@ class NewNoteStore {
 				this.createdAt !== null && Number.isFinite(this.createdAt)
 					? Math.min(this.createdAt, now)
 					: undefined;
-			const res = await fetch('/api/notes', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ content: raw, created_at: createdAt, icon: this.icon || undefined, kind: this.kind, photo: this.cover ?? undefined })
-			});
+			let res: Response;
+			if (this.audio) {
+				const form = new FormData();
+				form.set('content', raw);
+				form.set('kind', this.kind);
+				if (createdAt !== undefined) form.set('created_at', String(createdAt));
+				if (this.icon) form.set('icon', this.icon);
+				if (this.cover) form.set('photo', this.cover);
+				form.set('audio', this.audio);
+				res = await fetch('/api/notes', { method: 'POST', body: form });
+			} else {
+				res = await fetch('/api/notes', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ content: raw, created_at: createdAt, icon: this.icon || undefined, kind: this.kind, photo: this.cover ?? undefined })
+				});
+			}
 			const data = (await res.json()) as { note?: Note; error?: string };
 			if (!res.ok || !data.note) throw new Error(data?.error ?? 'Failed to save note.');
 			const note = data.note;
@@ -162,6 +176,7 @@ class NewNoteStore {
 			this.icon = '';
 			this.kind = 'note';
 			this.cover = null;
+			this.audio = null;
 			clearStoredDraft();
 			this.open = false;
 			showToast('Note saved.', 'success');

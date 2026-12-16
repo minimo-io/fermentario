@@ -36,6 +36,7 @@
 				"monospace": false,
 				"commentsEnabled": true,
 				"coverId": null,
+				"audioId": null,
 				"tags": []
 			}
 		}
@@ -89,6 +90,7 @@
 				"rawContent": "Backup restore probe changed after snapshot.",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -127,6 +129,7 @@
 				"rawContent": "Backup restore probe saved before snapshot.",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -392,6 +395,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -412,6 +416,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -448,6 +453,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"work"
 					],
@@ -470,6 +476,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden",
 						"work"
@@ -507,6 +514,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -529,6 +537,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden",
 						"work"
@@ -552,6 +561,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -622,6 +632,7 @@
 				"rawContent": "",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -647,6 +658,7 @@
 				"rawContent": "",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [
 					"garden"
 				],
@@ -675,6 +687,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -695,6 +708,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -731,6 +745,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -751,6 +766,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -797,6 +813,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -817,6 +834,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -883,10 +901,26 @@
 				"monospace": false,
 				"commentsEnabled": true,
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"garden"
 				]
 			}
+		}
+	},
+	"POST /api/notes/[id]/audio": {
+		"status": 201,
+		"body": {
+			"id": "<runtime>",
+			"mime": "audio/wav",
+			"size": 48,
+			"created_at": "<runtime>"
+		}
+	},
+	"DELETE /api/notes/[id]/audio": {
+		"status": 200,
+		"body": {
+			"ok": true
 		}
 	},
 	"POST /api/notes invalid kind": {
@@ -950,6 +984,7 @@
 				"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -975,6 +1010,7 @@
 				"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -1007,6 +1043,7 @@
 					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1027,6 +1064,7 @@
 					"rawContent": "The complete essay text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1061,6 +1099,7 @@
 					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1081,6 +1120,7 @@
 					"rawContent": "The complete essay text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1116,6 +1156,7 @@
 					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1136,6 +1177,7 @@
 					"rawContent": "The complete essay text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1156,6 +1198,7 @@
 					"rawContent": "The complete idea text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1176,6 +1219,7 @@
 					"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1211,6 +1255,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1231,6 +1276,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1253,6 +1299,7 @@
 					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1273,6 +1320,7 @@
 					"rawContent": "The complete essay text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1293,6 +1341,7 @@
 					"rawContent": "The complete idea text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1313,6 +1362,7 @@
 					"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1333,6 +1383,7 @@
 					"rawContent": "Smoke test note about kayaking #garden",
 					"icon": "",
 					"coverId": "<runtime>",
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1355,6 +1406,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"work"
 					],
@@ -1377,6 +1429,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden",
 						"work"
@@ -1400,6 +1453,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1437,6 +1491,7 @@
 					"rawContent": "The complete idea text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1457,6 +1512,7 @@
 					"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1491,6 +1547,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1511,6 +1568,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1533,6 +1591,7 @@
 					"rawContent": "Smoke test note about kayaking #garden",
 					"icon": "",
 					"coverId": "<runtime>",
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1555,6 +1614,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"work"
 					],
@@ -1577,6 +1637,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden",
 						"work"
@@ -1600,6 +1661,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1636,6 +1698,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1656,6 +1719,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1678,6 +1742,7 @@
 					"rawContent": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\n\nA second essay paragraph.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1698,6 +1763,7 @@
 					"rawContent": "The complete essay text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1718,6 +1784,7 @@
 					"rawContent": "The complete idea text.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1738,6 +1805,7 @@
 					"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": []
@@ -1758,6 +1826,7 @@
 					"rawContent": "Smoke test note about kayaking #garden",
 					"icon": "",
 					"coverId": "<runtime>",
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1780,6 +1849,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"work"
 					],
@@ -1802,6 +1872,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden",
 						"work"
@@ -1825,6 +1896,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -1861,6 +1933,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -1961,6 +2034,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -1988,6 +2062,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2020,6 +2095,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2052,6 +2128,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2079,6 +2156,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2106,6 +2184,7 @@
 					"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 					"icon": "",
 					"coverId": "<runtime>",
+					"audioId": null,
 					"tags": [
 						"work"
 					],
@@ -2138,6 +2217,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2321,6 +2401,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2374,6 +2455,7 @@
 				"rawContent": "Smoke test note, edited, about kayaking https://example.com/docs #work",
 				"icon": "",
 				"coverId": "<runtime>",
+				"audioId": null,
 				"tags": [
 					"work"
 				],
@@ -2419,6 +2501,7 @@
 				"rawContent": "",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -3159,6 +3242,7 @@
 				"monospace": false,
 				"commentsEnabled": true,
 				"coverId": null,
+				"audioId": null,
 				"tags": []
 			}
 		}
@@ -3182,6 +3266,7 @@
 				"monospace": false,
 				"commentsEnabled": true,
 				"coverId": null,
+				"audioId": null,
 				"tags": []
 			}
 		}
@@ -3205,6 +3290,7 @@
 				"rawContent": "<runtime>",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": [
@@ -3269,6 +3355,7 @@
 					"rawContent": "<runtime>",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 0,
 					"linkedNotes": [
@@ -6227,6 +6314,7 @@
 				"rawContent": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n\nA second paragraph with more detail.",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -6252,6 +6340,7 @@
 				"rawContent": "The complete essay text.",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": []
@@ -6297,6 +6386,7 @@
 				"rawContent": "",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 1,
 				"linkedNotes": []
@@ -6323,6 +6413,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [],
 					"commentCount": 1,
 					"linkedNotes": []
@@ -6343,6 +6434,7 @@
 					"rawContent": "",
 					"icon": "",
 					"coverId": null,
+					"audioId": null,
 					"tags": [
 						"garden"
 					],
@@ -6378,6 +6470,7 @@
 				"rawContent": "",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [
 					"garden"
 				],
@@ -6867,6 +6960,7 @@
 				"rawContent": "<runtime>",
 				"icon": "",
 				"coverId": null,
+				"audioId": null,
 				"tags": [],
 				"commentCount": 0,
 				"linkedNotes": [

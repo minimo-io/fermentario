@@ -289,6 +289,7 @@
 							<NoteBody
 								note={n}
 								showCover={!readOnly}
+								showAudio={!readOnly}
 								removableTags={!readOnly && !!onRemoveTag}
 								enableHighlights={!readOnly}
 								onRemoveTag={(t) => (tagTarget = { note: n, tag: t })}

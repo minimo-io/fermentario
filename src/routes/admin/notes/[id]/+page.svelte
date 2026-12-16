@@ -352,7 +352,7 @@
 
 <main class="{fullscreen ? 'fixed inset-0 z-[100] min-h-dvh overflow-y-auto bg-white dark:bg-stone-950' : 'min-h-dvh'}">
 	{#if fullscreen}
-		<button type="button" class="fixed right-4 top-4 z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
+		<button data-fixed-top-obstacle type="button" class="fixed right-4 top-4 z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
 			<Minimize class="h-4 w-4" /> Exit fullscreen <kbd class="rounded bg-stone-100 px-1.5 py-0.5 text-xs dark:bg-stone-800">Esc</kbd>
 		</button>
 	{/if}
@@ -406,6 +406,7 @@
 						{note}
 						variant="page"
 						showCover={!readOnly}
+						showAudio={!readOnly}
 						enableHighlights={!readOnly}
 						removableTags={!readOnly}
 						onRemoveTag={removeTag}
