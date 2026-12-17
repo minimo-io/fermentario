@@ -58,7 +58,6 @@ import { offlineNotes } from '$lib/offline-notes.svelte';
 		'/admin/notes',
 		'/admin/todo',
 		'/admin/principles',
-		'/admin/influences',
 		'/admin/stocks',
 		'/admin/businesses/cubiq'
 	]);
@@ -113,8 +112,9 @@ function saveConfig(p: Partial<LangConfig>) {
 	 *  shell. EPUB readers also use the full viewport. */
 	const heatmapPage = $derived(/^\/admin\/heatmap\/?$/.test(page.url.pathname));
 	const tagsPage = $derived(/^\/admin\/tags(?:\/[^/]+)?\/?$/.test(page.url.pathname));
+	const readerPage = $derived(page.url.pathname.startsWith('/admin/book/'));
 	const barePage = $derived(
-		page.url.pathname.startsWith('/admin/book/') ||
+		readerPage ||
 			heatmapPage ||
 			tagsPage ||
 			/^\/admin\/(?:notes|principles)\/[^/]+(?:\/edit)?\/?$/.test(page.url.pathname) ||
@@ -348,18 +348,22 @@ function saveConfig(p: Partial<LangConfig>) {
 	});
 
 	$effect(() => {
+		// The reader owns the viewport. Background shell work must not run
+		// behind it or surface toasts over the book when the connection drops.
+		if (readerPage) return;
 		void tagColors.load();
 		void loadHoldings();
 		// The strip owns its own 60-second reload and goal alerts, so the
 		// collapsed Trading section still shows its totals.
-		tradingStrip.start();
+		const stopTrading = tradingStrip.start();
 		void nostrAccount.load();
 		void timeTracker.load();
 		miniApps.loadUsage();
+		return stopTrading;
 	});
 
 	$effect(() => {
-		if (!connectivity.initialized) return;
+		if (!connectivity.initialized || readerPage) return;
 		void connectivity.online;
 		const sloganIds = adminConfig.links.filter((link) => link.kind === 'note').map((link) => link.id);
 		void (async () => {
@@ -371,6 +375,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	// The backup runs on page load when an account exists, and the moment one is
 	// configured. No account means no request.
 	$effect(() => {
+		if (readerPage) return;
 		if (nostrAccount.loaded && nostrAccount.configured) void nostrBackup.start();
 	});
 
@@ -381,7 +386,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	// not $effect: the tick reads refresh state that must not re-arm the
 	// timer on every refresh.
 	onMount(() => {
-		void urgentTasks.load();
+		if (!readerPage) void urgentTasks.load();
 		if (typeof document === 'undefined') return;
 		const onThemeChange = (event: Event) => {
 			const theme = sanitizeTheme((event as CustomEvent<unknown>).detail);
@@ -389,7 +394,8 @@ function saveConfig(p: Partial<LangConfig>) {
 		};
 		window.addEventListener('fermentario:theme-change', onThemeChange);
 		const tick = () => {
-			if (document.hidden) return;
+			if (readerPage || document.hidden) return;
+			if (connectivity.initialized && !connectivity.online) return;
 			if (holdingsRefreshing) return;
 			if (Date.now() - lastHoldingsRefresh < HOLDINGS_AUTO_MS) return;
 			void refreshHoldings(true, true);
@@ -429,7 +435,9 @@ function saveConfig(p: Partial<LangConfig>) {
 
 	async function loadFeatured() {
 		try {
-			const res = await loading.track(fetch('/api/notes?limit=100&featured=only&includeHighlights=1'));
+			if (connectivity.initialized && !connectivity.online) throw new Error('offline');
+			// Background data: never drive the full-page loader from it.
+			const res = await fetch('/api/notes?limit=100&featured=only&includeHighlights=1');
 			if (!res.ok) throw new Error('Failed to load featured notes.');
 			const d = await res.json();
 			featured = Array.isArray(d.notes) ? d.notes : [];
@@ -548,6 +556,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	const HOLDINGS_AUTO_MS = 5 * 60 * 1000;
 
 	async function loadHoldings() {
+		if (connectivity.initialized && !connectivity.online) return;
 		try {
 			const d = await (await fetch('/api/holdings')).json();
 			if (!Array.isArray(d.holdings)) return;
@@ -563,7 +572,7 @@ function saveConfig(p: Partial<LangConfig>) {
 				void refreshHoldings(true);
 			}
 		} catch {
-			showToast('Failed to load holdings.');
+			if (connectivity.online) showToast('Failed to load holdings.');
 		}
 	}
 
@@ -908,7 +917,7 @@ function saveConfig(p: Partial<LangConfig>) {
 <main class="min-h-dvh">
 {#if urgentTasks.items.length > 0 && !heatmapPage && !tagsPage}
 	<section
-		class="mx-auto mb-3 {contentClass} px-2 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6"
+		class="mx-auto mb-3 {contentClass} px-6 pt-[calc(env(safe-area-inset-top)_+_1.25rem)]"
 		aria-label="Urgent tasks"
 	>
 		<div class="rounded-2xl border border-rose-300/70 bg-rose-50/80 px-4 py-3 text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100">
@@ -930,7 +939,7 @@ function saveConfig(p: Partial<LangConfig>) {
 	{@render children()}
 {:else}
 	<div
-		class="mx-auto min-w-0 overflow-x-hidden {contentClass} px-2 pt-[max(1rem,env(safe-area-inset-top))] pb-24 sm:px-6"
+		class="mx-auto min-w-0 overflow-x-hidden {contentClass} px-6 pt-[calc(env(safe-area-inset-top)_+_1.5rem)] pb-24"
 	>
 		<TimeTrackerBar widthClass={contentClass} />
 		<header class="mb-5">

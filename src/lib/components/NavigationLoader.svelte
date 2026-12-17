@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import { navigating } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { loading } from '$lib/loading.svelte';
 
 	let visible = $state(false);
-	// The static pill in app.html covers the pre-hydration window. This
+	// The static bar in app.html covers the pre-hydration window. This
 	// component removes it on mount and takes over. The first tracked wait
 	// shows at once; later waits keep the anti-flash delay.
 	let busySeen = false;
@@ -15,7 +14,16 @@
 		document.getElementById('boot-loader')?.remove();
 	});
 
+	// The bare reader owns the viewport and its own loading state. Background
+	// failures there surface only in the offline banner, never as a bar over
+	// the book.
+	const readerPage = $derived(page.url.pathname.startsWith('/admin/book/'));
+
 	$effect(() => {
+		if (readerPage) {
+			visible = false;
+			return;
+		}
 		if (!navigating.to && loading.pending === 0) {
 			visible = false;
 			if (busySeen) primed = true;
@@ -32,15 +40,37 @@
 
 {#if visible}
 	<div
-		class="fixed inset-0 z-[60] grid cursor-wait place-items-center bg-white/25 p-6 backdrop-blur-md dark:bg-stone-950/25"
+		class="nav-loader pointer-events-none fixed inset-x-0 z-[70] h-0.5 overflow-hidden"
+		style="top: env(safe-area-inset-top)"
 		role="status"
 		aria-live="polite"
 	>
-		<div
-			class="inline-flex items-center gap-2 rounded-full border border-stone-200 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 px-3.5 py-2 text-xs font-medium text-stone-600 dark:text-stone-300 shadow-lg"
-		>
-			<LoaderCircle class="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400 motion-reduce:animate-none" />
-			Loading…
-		</div>
+		<span class="sr-only">Loading…</span>
 	</div>
 {/if}
+
+<style>
+	.nav-loader::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		width: 40%;
+		background: linear-gradient(90deg, transparent, #f59e0b, transparent);
+		animation: nav-loading 1.1s ease-in-out infinite;
+	}
+	@keyframes nav-loading {
+		from {
+			transform: translateX(-120%);
+		}
+		to {
+			transform: translateX(320%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.nav-loader::after {
+			animation: none;
+			width: 100%;
+			opacity: 0.5;
+		}
+	}
+</style>

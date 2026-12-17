@@ -1,8 +1,8 @@
 /** One hit from the global search palette.
  *
- *  `library` and `influences` are reserved for their future sections. No query
- *  returns them yet, so the palette never renders an empty group. */
-export type SearchKind = 'note' | 'todo' | 'principle' | 'holding' | 'trading' | 'library' | 'influences';
+ *  `library` is reserved for its future section. No query returns it yet, so
+ *  the palette never renders an empty group. */
+export type SearchKind = 'note' | 'todo' | 'principle' | 'holding' | 'trading' | 'library';
 
 export interface SearchHit {
 	kind: SearchKind;
@@ -24,8 +24,7 @@ export const SEARCH_GROUPS: { kind: SearchKind; label: string }[] = [
 	{ kind: 'principle', label: 'Principles' },
 	{ kind: 'holding', label: 'Holdings' },
 	{ kind: 'trading', label: 'Trading' },
-	{ kind: 'library', label: 'Library' },
-	{ kind: 'influences', label: 'Influences' }
+	{ kind: 'library', label: 'Library' }
 ];
 
 /** Deep link for a hit. Future sections return null until their routes exist. */

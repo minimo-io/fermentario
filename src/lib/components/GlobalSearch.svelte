@@ -27,7 +27,6 @@
 	import ListTodo from '@lucide/svelte/icons/list-todo';
 	import Scale from '@lucide/svelte/icons/scale';
 	import LibraryBig from '@lucide/svelte/icons/library-big';
-	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import ChartCandlestick from '@lucide/svelte/icons/chart-candlestick';
 	import Star from '@lucide/svelte/icons/star';
@@ -38,8 +37,7 @@
 		principle: Scale,
 		holding: Wallet,
 		trading: ChartCandlestick,
-		library: LibraryBig,
-		influences: Lightbulb
+		library: LibraryBig
 	};
 
 	const DATE = new Intl.DateTimeFormat(undefined, {

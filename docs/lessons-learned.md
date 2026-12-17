@@ -2346,6 +2346,10 @@
   edit fields, date/time and URL inputs, group fields, search, the summary
   prompt and the model picker. Display text stays at its old size; only the
   controls move to `text-base`. File pickers take no text and stay small.
+- New fields regress this easily: the Ask textarea and harness/model selects
+  shipped at `text-sm`/`text-xs`, and focusing Ask on iOS zoomed the page.
+  The reader's selection and note-edit textareas had the same issue. Check
+  every new control against the 16px rule before shipping.
 
 ## Session: Buy/sell ledger
 - `SqlDb.transaction(fn)` runs `fn` immediately and returns its value. It is
@@ -4319,6 +4323,31 @@
 - Telegram HTML messages must escape titles and URLs before building links,
   and the link footer must point at the running app URL.
 
+## Seed the Ask modal with a one-shot prompt
+- The Ask modal stays mounted after its first open, so a passage prompt passed
+  through `miniApps` must carry an id and be consumed once; keeping it would
+  replay the old prompt on every later open. Opening Ask from the mini-app
+  picker clears any pending seed.
+- Build the seed from the reader's current chapter and the selected excerpt,
+  then clear the reader selection before opening the modal so the toolbar does
+  not stay behind it.
+
+## Reader background work must stay invisible when offline
+- The admin layout stays mounted under `/admin/book/[id]`, but the EPUB reader
+  owns the viewport. Gate shell fetches, trading timers and holdings refreshes
+  on the reader route so background failures cannot cover or toast over the book.
+- Background loads such as featured notes must not use `loading.track`: the
+  global `NavigationLoader` then blurs the whole page when a connection drops.
+  Skip the fetch when offline, read the offline copy, and suppress toasts while
+  disconnected. Keep a reader-route guard in `NavigationLoader` as a safety net.
+- The reader's hidden-chrome choice is a device preference, like text scale:
+  store it in `localStorage` (`ferm:reader-chrome`) under one setter and load it
+  before the first render, so a reload restores the bare reading view.
+- Closing the Ask dialog keeps its request running, but the reader hid the
+  mini-app FAB, so the answer had no way back. Keep an Ask control in the reader
+  chrome (and beside the eye when an answer is active or unread) to reopen the
+  same conversation.
+
 ## Renaming a section is not the same as dropping its storage key
 - The Slogan collapsible became Mantra, but its `localStorage` key stayed
   `ferm:slogan-collapsed`, so the saved collapsed choice survived the rename.
@@ -4329,3 +4358,163 @@
   backups keep working.
 - Reminder messages link to the running dev URL (`FERMENTARIO_PUBLIC_URL`,
   default the Tailscale dev address) so the phone tap lands on the live app.
+
+## Tab-switch reloads come from Vite's dev client, not the reader
+- When the page is hidden on mobile, the browser can close the Vite HMR
+  WebSocket. On `vite:ws:disconnect`, the client waits until the tab is visible,
+  pings `/@vite/ping`, and calls `location.reload()` when the dev server is
+  still alive. This happens on every route, so never diagnose it from one
+  screen (for example epub.js memory pressure) alone.
+- It is not a hydration failure: hydration runs once on a fresh document, and
+  a reload creates a new document. The fix is a dev-server/HMR policy, not
+  app state. Keep device preferences in `localStorage` so they survive both
+  causes.
+
+## Reader chrome must overlay, never reserve a command row
+- Reserving the chrome row plus the status area in the reader wrapper left a
+  large white band at the top, even when only the small eye button remained.
+  The book wrapper keeps only `env(safe-area-inset-top)` (if any); the full
+  command row and the hidden-chrome eye button are `absolute` at the top so
+  the page starts at the top and the controls float over it.
+- Keep the `h-full` height chain intact in the reader wrapper or epub.js
+  measures zero height and renders nothing. The drawer still clears the chrome
+  and safe area because it is a full-height overlay panel.
+- Use `calc(env(safe-area-inset-top) + 1.5rem)` for controls, not
+  `max(0.5rem, env(...))`: the max form sits flush at the safe-area edge on
+  iOS, where the top glass still softens the buttons. In Tailwind arbitrary
+  values write the `+` with underscores
+  (`top-[calc(env(safe-area-inset-top)_+_1.5rem)]`); without them the class
+  emits invalid CSS and the offset is ignored.
+- iOS top glass extends below the safe-area boundary, so `env(...)` alone or a
+  tiny offset still leaves the top of controls blurred. Add a real extra
+  margin: pages use `env(...) + 1.5rem`, reader controls `env(...) + 1.5rem`.
+- The same `calc(env(safe-area-inset-top) + <gap>)` padding applies to every
+  page top and fixed top control in the whole app (notes, tags, heatmaps,
+  library, tracker, admin shell, fullscreen exit button, offline banner), not
+  only the reader.
+
+## In-book search stays local
+- The reader's Search action scans the EPUB spine locally, case-insensitively,
+  with `section.load(book.load)` for sections not rendered yet. Do not add a
+  server endpoint for this: the bytes already live in the browser.
+- Build a CFI for every match from the section's own document
+  (`section.cfiFromRange`), show an excerpt and TOC chapter, and navigate by
+  displaying that CFI. Keep the result cap and yield between sections so a
+  long book does not freeze the phone. Bump a task token on each submit and
+  unmount so an older scan cannot replace newer results.
+- Join consecutive inline text nodes in the same block before matching;
+  searching one text node at a time misses phrases split by inline markup.
+
+## Reader drawer owns the screen
+- The drawer painted over the floating chrome anyway; reserving
+  `safe-area + 4.5rem` left a large blank strip at the top. Start the drawer
+  at `safe-area + 0.75rem` and let its header carry the close button.
+- The prev/next chapter pills had the same z-index as the drawer and stayed
+  visible over the TOC and notes list. Gate them on `!panel` as well as
+  `!selection && !editing`.
+
+## Marks rail and question marks
+- Highlights, notes, and passages sent to Ask are all rows in `book_notes`.
+  Store the kind in the existing `color` column (`amber`, `orange`, `violet`),
+  so no migration is needed and old amber rows still read as highlights or
+  notes from their note text.
+- Asking from the selection toolbar must POST the mark before/while opening
+  Ask; the passage has to remain marked when the dialog is closed.
+- The rail needs the whole book's marks, not only the drawer's first page:
+  fetch all note pages with the cursor and keep a separate `bookMarks` list.
+  Positions come from `locations.percentageFromCfi` once ready and fall back
+  to `EpubCFI.spinePos` while locations generate.
+- `epub.js` paints marks through SVG attributes; use the kind colour as `fill`.
+  Keep `drawnIds` to avoid re-adding the same annotation when the full mark
+  list and paged drawer overlap.
+- The rail track is inset below the top chrome and above the bottom chapter
+  pills. A full-viewport track puts marks near 0% underneath the blurred
+  controls and iOS status glass, where they look smeared and cannot be
+  tapped. Position marks inside the inset track.
+- The expanded rail should become a full-height drawer like the TOC, not a
+  partial overlay over the text. Use a scrollable list of wide mark rows with
+  each mark's kind, chapter, excerpt and percentage instead of placing rows
+  on a compressed vertical map. Include an explicit close button and keep a
+  live “You are here” meter tied to the active CFI/whole-book percentage.
+- A tick tap should open that drawer first, never navigate immediately. Only
+  a second action on a full row should jump to the selected mark. Anchor the
+  desktop drawer on the same left side as the rail so the expanded context
+  grows from where the user started.
+- Keep the drawer's slide/fade duration enabled on desktop too. A conditional
+  zero duration and full starting opacity made the left-side panel appear
+  instantly even though mobile had a transition.
+- Long-press expansion needs `-webkit-touch-callout: none`, pointer movement
+  cancellation, and a one-gesture click suppressor; otherwise the long press
+  immediately jumps to whichever tick sits under the finger. Taps inside the
+  book iframe do not bubble to the parent window, so also collapse the
+  expanded rail in the existing iframe touch/click handlers.
+
+## Note contents stay reachable while reading
+- Observe the original contents index with `IntersectionObserver`. Show the
+  fixed heading strip only after the index has passed above the viewport; do
+  not show it merely because the index starts below the viewport.
+- Keep the fixed index compact and horizontally scrollable, and animate it
+  with the shared 180 ms `slide` motion. Its close action suppresses it until
+  the original index intersects again, so it does not reappear on every
+  scroll callback after the reader dismisses it.
+- Tapping the sticky index should open a centered, nearly full-height modal,
+  not replace the page or stretch edge-to-edge. Keep safe-area-aware margins,
+  animate the panel vertically with `slide`, and scroll the heading list
+  inside the panel.
+- Reuse the inline index's recursive heading snippet inside the modal so
+  parent headings retain their collapse controls and saved collapsed state.
+  Delegate modal heading-link clicks separately; the existing click listener
+  is attached only to the inline index.
+
+## Long-press the mini-app button for Ask
+- Preserve the existing short-tap behavior: it opens the app picker. A held
+  press on the floating button should open Ask directly, cancel when the
+  pointer moves (so scrolling does not trigger Ask), suppress the synthetic
+  click after the hold, and disable the browser context-menu callout.
+- Register current note context only for a mounted admin note page. Seed Ask
+  with the note id and title plus a bounded excerpt; clear the context when
+  that page unmounts so the next hold cannot target a stale note.
+
+## Keep the note fold control in the actions row
+- On the admin single-note page, the fold chevron/Expand control sat on its
+  own line below the ellipsis action. Pass the page toolbar into `NoteBody`
+  and render the fold control at its left, with note actions at the right.
+  Keep the existing standalone fold-control position on list and public
+  surfaces that do not pass a toolbar.
+
+## Mark the most recently opened EPUB
+- Use the persisted `lastReadAt` value to choose one book for the `Last opened`
+  pill. Ignore zero timestamps so a newly uploaded, never-read book does not
+  take the badge. Reuse the mini-app modal's amber latest-used pill style.
+- Check component imports after editing modal controls: a duplicated icon
+  import stops Vite compilation before the page can render. Run `pnpm run
+  check` after fixing compile errors, and resolve Svelte warnings as well.
+
+## Section bar stays one scrollable line
+- Businesses and Stocks used to render in a separate right-aligned group,
+  under the reorderable pills on mobile and pushed to the right on desktop.
+  That stacked a second line and broke the single-row navigation.
+- Render the fixed sections after the reorderable ones inside the same
+  `overflow-x-auto` row at every width. Keep drag targets limited to
+  reorderable ids; fixed pills never join the persisted order.
+
+## Mobile page side padding is the same everywhere
+- The public homepage used `px-6` on phones while the admin shell, library and
+  time tracker used `px-2` below `sm`. On a phone that squeezed cards and
+  controls against the screen edge and broke continuity between routes.
+- Keep `px-6` (1.5rem) on every page wrapper at all widths; do not add a
+  smaller mobile padding override.
+
+## Loading must not block readable content
+- The pre-hydration `#boot-loader` and `NavigationLoader` used a full-screen
+  blur and blocking backdrop for every tracked request. On an iOS PWA resume,
+  hydration could take seconds and covered the SSR content with a centred
+  `Loading…` pill; even ordinary page loads and saves blocked the whole app.
+- Use a thin `pointer-events-none` progress bar at the top instead. Keep the
+  static loader markup in `app.html` so the SSR snapshot stays stable, and
+  override its inline styles from `app.css` with a more specific selector
+  (`html #boot-loader`) loaded later. `NavigationLoader` removes it on mount
+  and renders the same bar for `navigating` and `loading.track()` waits.
+- Full-screen blocking overlays are only for explicit modal tasks such as a
+  restore or the lock screen. Never cover reading or usable content for a
+  request that can finish alongside it.

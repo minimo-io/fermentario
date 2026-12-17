@@ -1,4 +1,5 @@
 import { showToast } from '$lib/toast.svelte';
+import { connectivity } from '$lib/connectivity.svelte';
 import type { TradingStripItem, TradingStripTotals } from '$lib/types';
 
 // Owns the home-page trading rail: positions, money totals and the goal
@@ -56,6 +57,7 @@ class TradingStripStore {
 	}
 
 	async load(): Promise<void> {
+		if (connectivity.initialized && !connectivity.online) return;
 		try {
 			const d = (await (await fetch('/api/trading/strip')).json()) as {
 				positions?: TradingStripItem[];
@@ -67,7 +69,7 @@ class TradingStripStore {
 			// A position without a quote has never been refreshed: fetch once.
 			if (this.positions.some((p) => p.quote === null)) await this.refresh(true);
 		} catch {
-			showToast('Failed to load open trades.');
+			if (connectivity.online) showToast('Failed to load open trades.');
 		}
 	}
 
@@ -80,7 +82,7 @@ class TradingStripStore {
 			}
 			await this.load();
 		} catch {
-			if (!quiet) showToast('Failed to refresh trade quotes.');
+			if (!quiet && connectivity.online) showToast('Failed to refresh trade quotes.');
 		}
 	}
 

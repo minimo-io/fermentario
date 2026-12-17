@@ -139,11 +139,11 @@
 
 <main class="{fullscreen ? 'fixed inset-0 z-[100] min-h-dvh overflow-y-auto bg-white dark:bg-stone-950' : 'min-h-dvh'}">
 	{#if fullscreen}
-		<button data-fixed-top-obstacle type="button" class="fixed right-4 top-4 z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
+		<button data-fixed-top-obstacle type="button" class="fixed right-4 top-[calc(env(safe-area-inset-top)_+_1.5rem)] z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
 			<Minimize class="h-4 w-4" /> Exit fullscreen <kbd class="rounded bg-stone-100 px-1.5 py-0.5 text-xs dark:bg-stone-800">Esc</kbd>
 		</button>
 	{/if}
-	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[max(1rem,env(safe-area-inset-top))] pb-24'}">
+	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[calc(env(safe-area-inset-top)_+_1.5rem)] pb-24'}">
 		{#if !fullscreen}<PublicHeader siteTitle={publicConfig.siteTitle} />
 		<header class="mb-5">
 			<a href="/" class="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200">

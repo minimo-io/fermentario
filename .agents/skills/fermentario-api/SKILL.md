@@ -58,6 +58,7 @@ Notes:
 - Cover photo: `POST /api/notes/{id}/photo` (`{"photo":"data:image/...;base64,..."}`), `DELETE /api/notes/{id}/photo`, public `GET /api/notes/photos/{photoId}`.
 - Audio attachment (optional, max 10 MB, MP3/M4A/AAC/OGG/WAV/WebM/FLAC): attach on create via `POST /api/notes` using `multipart/form-data` (`audio` file field), or replace/remove via `POST /api/notes/{id}/audio` (`multipart/form-data` `audio` or `file` field) and `DELETE /api/notes/{id}/audio`. Notes carry `audioId` (`string | null`), served with byte-range support at `GET /api/notes/audio/{audioId}` (pass `?download=1` for `Content-Disposition: attachment`).
 - Comments: `POST /api/notes/{id}/comments`.
+- Book marks: `GET /api/books/{id}/notes` pages newest first (`before`, `before_id`, `limit`). Create with `POST /api/books/{id}/notes` and `{"cfi":"...","excerpt":"...","note":"...","kind":"highlight"|"note"|"question"}`; omitted `kind` is `highlight`. Marks carry `id`, `cfi`, `excerpt`, `note`, `color` and timestamps. `PATCH /api/books/{id}/notes/{noteId}` edits `note` or `excerpt`; `DELETE` removes the mark.
 
 Tags:
 

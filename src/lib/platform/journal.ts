@@ -212,7 +212,9 @@ export interface Book {
 	lastReadAt: number;
 }
 
-/** A highlight (empty `note`) or a highlight + note, anchored by CFI range. */
+/** A highlight (empty `note`), a highlight + note, or a question mark
+ *  anchored by CFI range. `color` stores the mark kind for rendering:
+ *  amber regular, orange note, violet question. */
 export interface BookNote {
 	id: string;
 	book_id: string;
@@ -1309,17 +1311,32 @@ export function createJournal(db: SqlDb) {
 		};
 	}
 
-	/** A highlight with an optional note. The CFI range is the anchor; the
-	 *  excerpt keeps the panel readable and survives a dead anchor. */
-	function createBookNote(bookId: string, input: { cfi: unknown; excerpt?: unknown; note?: unknown }): BookNote | null {
+	/** A highlight with an optional note, or a question mark. The CFI range is
+	 *  the anchor; the excerpt keeps the panel readable and survives a dead
+	 *  anchor. `kind` selects the stored mark color (question = violet). */
+	function createBookNote(
+		bookId: string,
+		input: { cfi: unknown; excerpt?: unknown; note?: unknown; kind?: unknown }
+	): BookNote | null {
 		const cfi = String(input.cfi ?? '').trim().slice(0, 2048);
 		if (!cfi || !getBook(bookId)) return null;
+		const kind = input.kind === 'question' ? 'question' : input.kind === 'note' ? 'note' : 'highlight';
+		const color = kind === 'question' ? 'violet' : kind === 'note' ? 'orange' : 'amber';
 		const id = crypto.randomUUID();
 		const now = Date.now();
 		db.prepare(
 			`INSERT INTO book_notes (id, book_id, cfi, excerpt, note, color, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, 'amber', ?, ?)`
-		).run(id, bookId, cfi, String(input.excerpt ?? '').trim().slice(0, 500), String(input.note ?? '').trim().slice(0, 4000), now, now);
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+		).run(
+			id,
+			bookId,
+			cfi,
+			String(input.excerpt ?? '').trim().slice(0, 500),
+			String(input.note ?? '').trim().slice(0, 4000),
+			color,
+			now,
+			now
+		);
 		return getBookNote(id);
 	}
 

@@ -1,11 +1,10 @@
 import { untrack } from 'svelte';
 
-/** One shared counter for user-facing waits that need the global loader.
+/** Non-blocking progress feed for route changes and `loading.track()` waits.
  *
- *  Track whole operations (a load or a mutation), never quiet background
- *  work: polling, tag colors, summary refresh and optimistic saves stay out.
- *  Nested entries are safe because only the counter's final zero hides the
- *  loader; `NavigationLoader` owns the delay and the visuals. */
+ *  The compact bar at the top of the viewport keeps content readable and
+ *  interactive; the static `#boot-loader` shows the same bar before hydration.
+ *  Nested entries are safe because only the counter's final zero hides it. */
 class LoadingStore {
 	pending = $state(0);
 

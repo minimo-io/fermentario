@@ -6,6 +6,7 @@
 	import { BACKDROP_MS, PANEL_MS, PANEL_Y, motionMs } from '$lib/motion';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import List from '@lucide/svelte/icons/list';
+	import Search from '@lucide/svelte/icons/search';
 	import Bookmark from '@lucide/svelte/icons/bookmark';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
@@ -16,9 +17,12 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import Minimize2 from '@lucide/svelte/icons/minimize-2';
-	import X from '@lucide/svelte/icons/x';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Undo2 from '@lucide/svelte/icons/undo-2';
+	import X from '@lucide/svelte/icons/x';
 	import Kbd from '$lib/components/Kbd.svelte';
+	import { miniApps } from '$lib/mini-apps.svelte';
 	import { ACTION_MENU_KEYS, runActionMenuShortcut } from '$lib/shortcuts';
 	import type { Book, BookNote, BookNotesPage } from '$lib/types';
 
@@ -47,19 +51,105 @@
 	let notesCursor = $state(notesPage.nextCursor);
 	// svelte-ignore state_referenced_locally
 	let notesTotal = $state(notesPage.total ?? notes.length);
+	// Every mark in the book, independent of the drawer's 50-per-page list.
+	// The rail uses the whole set to plot positions across the book.
+	let bookMarks = $state<BookNote[]>([]);
+	const drawnIds = new Set<string>();
+	const deletedMarkIds = new Set<string>();
 	let loadingNotes = $state(false);
 	let notesSentinel = $state<HTMLDivElement | null>(null);
 	let notesScroll = $state<HTMLDivElement | null>(null);
+	let locationsReady = $state(false);
+	let spineCount = $state(0);
+	let alive = true;
+	let notesDrainTask = 0;
+
+	type BookMarkKind = 'highlight' | 'note' | 'question';
+	function markKind(n: BookNote): BookMarkKind {
+		if (n.color === 'violet') return 'question';
+		if (n.color === 'orange' || n.note.trim()) return 'note';
+		return 'highlight';
+	}
+	function markLabel(kind: BookMarkKind): string {
+		return kind === 'question' ? 'Question' : kind === 'note' ? 'Note' : 'Highlight';
+	}
+	function markFill(kind: BookMarkKind): string {
+		return kind === 'question' ? '#8b5cf6' : kind === 'note' ? '#fb923c' : '#fbbf24';
+	}
+	function markDotClass(kind: BookMarkKind): string {
+		return kind === 'question' ? 'bg-violet-500' : kind === 'note' ? 'bg-orange-400' : 'bg-amber-400';
+	}
+
+	/** Whole-book position (0..1) for a mark. Uses the generated locations
+	 *  once ready and falls back to the spine section index while generating. */
+	function markFraction(cfi: string): number {
+		try {
+			if (locationsReady && epubBook?.locations) {
+				const p = epubBook.locations.percentageFromCfi(cfi);
+				if (typeof p === 'number' && Number.isFinite(p)) return Math.min(1, Math.max(0, p));
+			}
+			if (EpubCFICtor && spineCount > 0) {
+				const parsed = new (EpubCFICtor as any)(cfi);
+				const pos = Number(parsed?.spinePos);
+				if (Number.isFinite(pos) && pos >= 0) return Math.min(1, Math.max(0, pos / spineCount));
+			}
+		} catch {}
+		return 0;
+	}
+
+	/** Chapter label for a CFI, used by the expanded mark list. */
+	function markChapter(cfi: string): string {
+		try {
+			if (!EpubCFICtor || !epubBook?.spine?.spineItems) return '';
+			const parsed = new (EpubCFICtor as any)(cfi);
+			const pos = Number(parsed?.spinePos);
+			const href = epubBook.spine.spineItems[pos]?.href;
+			if (href) return hrefToLabel.get(stripFragment(href)) ?? '';
+		} catch {}
+		return '';
+	}
+
+	let railMarks = $derived.by(() => {
+		// Reading locationsReady here makes the list recompute once real
+		// whole-book percentages become available.
+		void locationsReady;
+		void spineCount;
+		void toc;
+		return bookMarks
+			.map((note) => ({
+				note,
+				kind: markKind(note),
+				top: markFraction(note.cfi),
+				chapter: markChapter(note.cfi)
+			}))
+			.sort((a, b) => a.top - b.top);
+	});
 
 	const SCALE_KEY = 'ferm:reader-scale';
+	const CHROME_KEY = 'ferm:reader-chrome';
 	let scale = $state(clampScale(readStoredScale()));
 
 	let mount: HTMLDivElement | undefined = $state();
 	let ready = $state(false);
 	let loadingErr = $state('');
-	let panel: 'toc' | 'notes' | null = $state(null);
+	let panel: 'toc' | 'notes' | 'search' | null = $state(null);
+	// In-book full-text search runs over the loaded spine documents and keeps
+	// CFIs so a result jumps to the exact passage. `searchTask` discards a
+	// stale run when the query is submitted again or the reader closes.
+	const SEARCH_LIMIT = 100;
+	let searchQuery = $state('');
+	let lastSearchQuery = $state('');
+	let searchResults = $state<{ cfi: string; excerpt: string; chapter: string }[]>([]);
+	let searchBusy = $state(false);
+	let searchDone = $state(false);
+	let searchTruncated = $state(false);
+	let searchError = $state('');
+	let searchInput = $state<HTMLInputElement | null>(null);
+	let searchTask = 0;
+	// The reading drawer is full-width and slides in only on phones (< sm).
+	let narrow = $state(false);
 	let toc = $state<{ href: string; label: string; depth: number }[]>([]);
-	let chromeVisible = $state(true);
+	let chromeVisible = $state(readStoredChrome());
 	let isFullscreen = $state(false);
 	let rootEl = $state<HTMLDivElement | null>(null);
 	// svelte-ignore state_referenced_locally
@@ -76,6 +166,15 @@
 	// Tapping a drawn mark opens its action sheet (the app's dialog-menu
 	// standard): Add/Edit note or Delete the highlight.
 	let markMenu = $state<BookNote | null>(null);
+	// One-slot history stack behind the "back to previous position" button.
+	let locationHistory = $state<string[]>([]);
+	// Left mark rail: collapsed thin ticks; touch long-press expands it so
+	// marks become precise tap targets.
+	let railEl = $state<HTMLElement | null>(null);
+	let railExpanded = $state(false);
+	let railPressTimer: ReturnType<typeof setTimeout> | undefined;
+	let railPressOrigin: { x: number; y: number } | null = null;
+	let suppressRailClick = false;
 
 	// epub.js objects exist only after the async client import; the shipped
 	// types are not usable across that boundary, so the handles stay loose.
@@ -87,6 +186,7 @@
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let hrefToLabel = new Map<string, string>();
 	let lastLoc: { cfi: string; pct: number; href: string } | null = null;
+	let currentBookPosition = $state(0);
 
 	// Tap-to-toggle state: a touch counts as a tap when it is short and
 	// unmoved, so scrolling, swiping and long-press selection never hide the
@@ -103,6 +203,20 @@
 		if (typeof localStorage === 'undefined') return 100;
 		const n = Number(localStorage.getItem(SCALE_KEY));
 		return Number.isFinite(n) && n > 0 ? n : 100;
+	}
+	function readStoredChrome(): boolean {
+		if (typeof localStorage === 'undefined') return true;
+		try {
+			return localStorage.getItem(CHROME_KEY) !== 'hidden';
+		} catch {
+			return true;
+		}
+	}
+	function setChromeVisible(value: boolean) {
+		chromeVisible = value;
+		try {
+			localStorage.setItem(CHROME_KEY, value ? 'shown' : 'hidden');
+		} catch {}
 	}
 
 	function flattenToc(items: Array<{ href?: string; label: string; subitems?: any[] }>, depth = 0): { href: string; label: string; depth: number }[] {
@@ -172,6 +286,251 @@
 		}
 	}
 
+	// Jumping to a mark saves the position we came from, so the floating
+	// button at the right can bring the reader back after investigating.
+	async function jumpToMark(n: BookNote) {
+		if (!rendition) return;
+		railExpanded = false;
+		railPressTimer = undefined;
+		panel = null;
+		const here = lastLoc?.cfi || book.lastCfi;
+		if (here && here !== n.cfi) {
+			locationHistory = [...locationHistory.slice(-19), here];
+		}
+		try {
+			await rendition.display(n.cfi);
+		} catch {
+			onError('Could not open that mark.');
+		}
+	}
+
+	async function goBackToPrevious() {
+		if (!rendition || locationHistory.length === 0) return;
+		const target = locationHistory[locationHistory.length - 1]!;
+		locationHistory = locationHistory.slice(0, -1);
+		try {
+			await rendition.display(target);
+		} catch {
+			onError('Could not return to the previous position.');
+		}
+	}
+
+	function openRailPanel() {
+		clearTimeout(railPressTimer);
+		railPressTimer = undefined;
+		railPressOrigin = null;
+		suppressRailClick = true;
+		railExpanded = true;
+	}
+
+	function startRailPress(e: PointerEvent) {
+		suppressRailClick = false;
+		if (railExpanded) return;
+		const x = e.clientX;
+		const y = e.clientY;
+		railPressOrigin = { x, y };
+		clearTimeout(railPressTimer);
+		railPressTimer = setTimeout(openRailPanel, 400);
+	}
+
+	function moveRailPress(e: PointerEvent) {
+		if (!railPressTimer || !railPressOrigin) return;
+		if (Math.abs(e.clientX - railPressOrigin.x) > 8 || Math.abs(e.clientY - railPressOrigin.y) > 8) {
+			clearTimeout(railPressTimer);
+			railPressTimer = undefined;
+			railPressOrigin = null;
+		}
+	}
+
+	function endRailPress() {
+		clearTimeout(railPressTimer);
+		railPressTimer = undefined;
+		railPressOrigin = null;
+	}
+
+	$effect(() => {
+		if (!railExpanded || !browser) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') railExpanded = false;
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	});
+
+	$effect(() => {
+		if (panel || editing || markMenu) railExpanded = false;
+	});
+
+	function openPanel(next: 'toc' | 'notes' | 'search') {
+		panel = panel === next ? null : next;
+		if (panel === 'search') {
+			void tick().then(() => {
+				searchInput?.focus();
+				searchInput?.select();
+			});
+		}
+	}
+
+	/** Search one spine document's text, joining inline text nodes so a phrase
+	 *  split by `<em>` or a link still matches. Returns exact CFIs. */
+	function searchSectionDocument(
+		section: any,
+		doc: Document,
+		query: string,
+		limit: number
+	): { cfi: string; excerpt: string }[] {
+		const root = doc.body ?? doc.documentElement;
+		if (!root) return [];
+		const needle = query.toLowerCase();
+		const blocks = new Set([
+			'P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+			'BLOCKQUOTE', 'PRE', 'TD', 'TH', 'DT', 'DD', 'FIGCAPTION',
+			'DIV', 'SECTION', 'ARTICLE'
+		]);
+		const matches: { cfi: string; excerpt: string }[] = [];
+		let nodes: Text[] = [];
+		let text = '';
+		let block: Element | null = null;
+
+		const flush = (): boolean => {
+			if (!text) return false;
+			const haystack = text.toLowerCase();
+			let pos = -1;
+			while ((pos = haystack.indexOf(needle, pos + 1)) !== -1) {
+				let startNode: Text | null = null;
+				let startOffset = 0;
+				let endNode: Text | null = null;
+				let endOffset = 0;
+				let acc = 0;
+				const endPos = pos + needle.length;
+				for (const n of nodes) {
+					const len = n.data.length;
+					if (!startNode && pos < acc + len) {
+						startNode = n;
+						startOffset = pos - acc;
+					}
+					if (endPos <= acc + len) {
+						endNode = n;
+						endOffset = endPos - acc;
+						break;
+					}
+					acc += len;
+				}
+				if (startNode && endNode) {
+					try {
+						const range = doc.createRange();
+						range.setStart(startNode, startOffset);
+						range.setEnd(endNode, endOffset);
+						const cfi = section.cfiFromRange(range) as string;
+						const pad = 70;
+						let excerpt = text
+							.slice(Math.max(0, pos - pad), Math.min(text.length, endPos + pad))
+							.replace(/\s+/g, ' ')
+							.trim();
+						if (pos > pad) excerpt = `…${excerpt}`;
+						if (endPos + pad < text.length) excerpt = `${excerpt}…`;
+						matches.push({ cfi, excerpt });
+					} catch {}
+				}
+				if (matches.length >= limit) break;
+			}
+			return matches.length >= limit;
+		};
+
+		try {
+			const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+			let node = walker.nextNode() as Text | null;
+			while (node) {
+				const parent = node.parentElement;
+				const tag = parent?.tagName?.toUpperCase() ?? '';
+				if (parent && !['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(tag)) {
+					let nextBlock: Element = root;
+					let ancestor: Element | null = parent;
+					while (ancestor) {
+						if (blocks.has(ancestor.tagName?.toUpperCase() ?? '')) {
+							nextBlock = ancestor;
+							break;
+						}
+						ancestor = ancestor.parentElement;
+					}
+					if (block && nextBlock !== block) {
+						if (flush()) break;
+						nodes = [];
+						text = '';
+					}
+					block = nextBlock;
+					nodes.push(node);
+					text += node.data;
+				}
+				node = walker.nextNode() as Text | null;
+			}
+			if (matches.length < limit) flush();
+		} catch {}
+		return matches;
+	}
+
+	async function runSearch() {
+		const raw = searchQuery.trim();
+		const task = ++searchTask;
+		searchError = '';
+		searchDone = false;
+		searchTruncated = false;
+		lastSearchQuery = raw;
+		if (!raw) {
+			searchResults = [];
+			searchBusy = false;
+			return;
+		}
+		if (!epubBook || !ready) {
+			searchResults = [];
+			searchBusy = false;
+			searchError = 'Wait for the book to finish opening.';
+			return;
+		}
+		searchBusy = true;
+		const hits: { cfi: string; excerpt: string; chapter: string }[] = [];
+		const load = epubBook.load.bind(epubBook);
+		try {
+			const spine: any[] = epubBook.spine?.spineItems ?? [];
+			for (let i = 0; i < spine.length; i++) {
+				if (task !== searchTask) return;
+				const section = spine[i];
+				if (!section?.href) continue;
+				let doc: Document | undefined = section.document ?? section.contents?.ownerDocument;
+				if (!doc) {
+					try {
+						await section.load(load);
+						doc = section.document ?? section.contents?.ownerDocument;
+					} catch {
+						// One broken section should not abort the whole search.
+					}
+				}
+				if (task !== searchTask) return;
+				if (!doc) continue;
+				const chapter = hrefToLabel.get(stripFragment(section.href)) ?? '';
+				const found = searchSectionDocument(section, doc, raw, SEARCH_LIMIT - hits.length);
+				for (const m of found) {
+					hits.push({ cfi: m.cfi, excerpt: m.excerpt, chapter });
+					if (hits.length >= SEARCH_LIMIT) break;
+				}
+				if (hits.length >= SEARCH_LIMIT) {
+					searchTruncated = true;
+					break;
+				}
+				// Yield so the results drawer and navigation keep painting on
+				// phones while a long book is scanned.
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			}
+			if (task !== searchTask) return;
+			searchResults = hits;
+			searchDone = true;
+		} catch {
+			if (task === searchTask) searchError = 'Could not search this book.';
+		} finally {
+			if (task === searchTask) searchBusy = false;
+		}
+	}
+
 	function flushSave() {
 		clearTimeout(saveTimer);
 		if (!lastLoc) return;
@@ -200,6 +559,10 @@
 		if (!s?.cfi) return;
 		markMenu = null; // navigating away closes any open mark sheet
 		lastLoc = { cfi: s.cfi, pct: Number.isFinite(s.percentage) ? (s.percentage as number) : 0, href: s.href ?? '' };
+		const wholeBookPct = markFraction(s.cfi);
+		currentBookPosition = locationsReady
+			? wholeBookPct
+			: Math.min(1, Math.max(0, lastLoc.pct));
 		pct = lastLoc.pct || pct;
 		scheduleSave();
 	}
@@ -322,6 +685,45 @@
 		} catch {}
 	}
 
+	function askAboutPassage(text: string) {
+		const quote = text.replace(/\s+/g, ' ').trim();
+		if (!quote) return;
+		const chapter = hrefToLabel.get(stripFragment(lastLoc?.href ?? '')) ?? book.lastChapter ?? '';
+		const source = `"${book.title}"${book.author ? ` by ${book.author}` : ''}${chapter ? `, ${chapter}` : ''}`;
+		miniApps.askAgent(`From the book ${source}, explain this passage in context:\n\n> ${quote}`);
+	}
+
+	async function postBookMark(cfi: string, excerpt: string, note: string, kind: BookMarkKind): Promise<BookNote | null> {
+		try {
+			const res = await fetch(`/api/books/${encodeURIComponent(book.id)}/notes`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ cfi, excerpt, note, kind })
+			});
+			const d = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(d?.error ?? 'Could not save the mark.');
+			const created = d.note as BookNote;
+			notes = [created, ...notes.filter((x) => x.id !== created.id)];
+			notesTotal += 1;
+			bookMarks = [created, ...bookMarks.filter((x) => x.id !== created.id)];
+			drawHighlight(created);
+			return created;
+		} catch (e) {
+			onError((e as Error)?.message ?? 'Could not save the mark.');
+			return null;
+		}
+	}
+
+	function askSelection() {
+		if (!selection) return;
+		const sel = selection;
+		clearSelection();
+		// The passage becomes a violet question mark in the book as well as
+		// opening the Ask conversation; the mark survives closing Ask.
+		void postBookMark(sel.cfi, sel.text, '', 'question');
+		askAboutPassage(sel.text);
+	}
+
 	function isChromeTapEvent(e: any): boolean {
 		const el = e?.target as Element | null;
 		// Never toggle on taps that hit marks, links or buttons in the text.
@@ -336,7 +738,7 @@
 			panel = null;
 			return;
 		}
-		chromeVisible = !chromeVisible;
+		setChromeVisible(!chromeVisible);
 	}
 
 	function onTouchStart(e: any) {
@@ -357,6 +759,10 @@
 		// this gesture must do nothing.
 		if (markMenu) return;
 		lastTouchTs = Date.now();
+		if (railExpanded) {
+			railExpanded = false;
+			return;
+		}
 		// Always schedule the capture, BEFORE the tap tests: the long press
 		// and handle drags — the gestures that actually select — exit the
 		// toggle path below, and WebKit gives us no selectionchange to hook.
@@ -386,6 +792,10 @@
 	function onClick(e: any) {
 		// A tap already toggled via touchend; ignore its synthesized click.
 		if (Date.now() - lastTouchTs < 600) return;
+		if (railExpanded) {
+			railExpanded = false;
+			return;
+		}
 		const pp = toParentPoint(e);
 		if (pp && markTap(pp.x, pp.y)) return;
 		if (!isChromeTapEvent(e)) return;
@@ -399,50 +809,46 @@
 			return;
 		}
 		const note = withNote ? noteDraft.trim() : '';
-		try {
-			const res = await fetch(`/api/books/${encodeURIComponent(book.id)}/notes`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ cfi: selection.cfi, excerpt: selection.text, note })
-			});
-			const d = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(d?.error ?? 'Could not save the highlight.');
-			const created = d.note as BookNote;
-			notes = [created, ...notes];
-			notesTotal += 1;
-			drawHighlight(created);
-		} catch (e) {
-			onError((e as Error)?.message ?? 'Could not save the highlight.');
-		}
+		const sel = selection;
+		await postBookMark(sel.cfi, sel.text, note, withNote ? 'note' : 'highlight');
 		clearSelection();
 	}
 
-	// Draw an SVG mark for a note. epub.js paints highlights inside an SVG
+	// Draw an SVG mark for a mark. epub.js paints highlights inside an SVG
 	// pane, so the styles argument is a map of SVG ATTRIBUTES (fill,
 	// fill-opacity) — CSS properties like background-color are ignored and
 	// the mark falls back to the engine default.
 	function drawHighlight(n: BookNote) {
-		if (!rendition) return;
+		if (!rendition || drawnIds.has(n.id)) return;
 		try {
 			rendition.annotations.highlight(
 				n.cfi,
 				{ id: n.id },
-				// The tap opens the action sheet with the CURRENT note data,
+				// The tap opens the action sheet with the CURRENT mark data,
 				// not the object captured when the mark was drawn. Where the
 				// marks-pane proxy is alive this is the instant path; where
 				// it is dead, the gesture handlers' markTap covers it.
 				() => {
-					markMenu = notes.find((x) => x.id === n.id) ?? n;
+					markMenu = bookMarks.find((x) => x.id === n.id) ?? notes.find((x) => x.id === n.id) ?? n;
 				},
 				'ferm-note',
 				{
-					fill: '#fbbf24',
+					fill: markFill(markKind(n)),
 					'fill-opacity': '0.35'
 				}
 			);
+			drawnIds.add(n.id);
 		} catch {
 			// A stale CFI (edited book, different build) just won't mark.
 		}
+	}
+
+	function redrawMark(n: BookNote) {
+		try {
+			rendition?.annotations.remove(n.cfi, 'highlight');
+		} catch {}
+		drawnIds.delete(n.id);
+		drawHighlight(n);
 	}
 
 	function openEditor(id: string) {
@@ -513,7 +919,7 @@
 				}
 			} catch {}
 			if (!hit) continue;
-			const n = notes.find((x) => x.id === a.data?.id);
+			const n = bookMarks.find((x) => x.id === a.data?.id) ?? notes.find((x) => x.id === a.data?.id);
 			if (n) return n;
 		}
 		return null;
@@ -528,6 +934,7 @@
 
 	async function saveEdit() {
 		if (!editing) return;
+		const beforeKind = markKind(editing);
 		try {
 			const res = await fetch(`/api/books/${encodeURIComponent(book.id)}/notes/${encodeURIComponent(editing.id)}`, {
 				method: 'PATCH',
@@ -537,6 +944,8 @@
 			if (!res.ok) throw new Error('Could not save the note.');
 			const updated = (await res.json()).note as BookNote;
 			notes = notes.map((x) => (x.id === updated.id ? updated : x));
+			bookMarks = bookMarks.map((x) => (x.id === updated.id ? updated : x));
+			if (markKind(updated) !== beforeKind) redrawMark(updated);
 		} catch (e) {
 			onError((e as Error)?.message ?? 'Could not save the note.');
 			return;
@@ -550,8 +959,11 @@
 				method: 'DELETE'
 			});
 			if (!res.ok) throw new Error('Could not remove the note.');
+			deletedMarkIds.add(n.id);
 			notes = notes.filter((x) => x.id !== n.id);
+			bookMarks = bookMarks.filter((x) => x.id !== n.id);
 			notesTotal = Math.max(0, notesTotal - 1);
+			drawnIds.delete(n.id);
 			try {
 				rendition?.annotations.remove(n.cfi, 'highlight');
 			} catch {}
@@ -559,6 +971,43 @@
 			onError((e as Error)?.message ?? 'Could not remove the note.');
 		}
 		if (editing?.id === n.id) editing = null;
+	}
+
+	// Pull every mark for the book in 100-item pages so the rail plots the
+	// whole book, not only the drawer's first loaded page.
+	async function loadAllMarks() {
+		const byId = new Map<string, BookNote>();
+		for (const n of notes) byId.set(n.id, n);
+		for (const n of bookMarks) byId.set(n.id, n);
+		try {
+			let before: number | undefined;
+			let beforeId: string | undefined;
+			for (let page = 0; page < 200; page++) {
+				const params = new URLSearchParams({ limit: '100' });
+				if (before !== undefined && beforeId) {
+					params.set('before', String(before));
+					params.set('before_id', beforeId);
+				}
+				const res = await fetch(`/api/books/${encodeURIComponent(book.id)}/notes?${params}`);
+				if (!res.ok) break;
+				const d = await res.json();
+				const list = Array.isArray(d.notes) ? (d.notes as BookNote[]) : [];
+				for (const n of list) {
+					// Keep the local copy when present: it may carry a just-saved edit.
+					if (!byId.has(n.id)) byId.set(n.id, n);
+				}
+				if (!d.hasMore || !d.nextCursor) break;
+				before = d.nextCursor.created_at;
+				beforeId = d.nextCursor.id;
+			}
+		} catch {}
+		// Overlay the current local copies so edits or marks created while the
+		// pages were in flight are not lost, then drop locally deleted ones.
+		for (const n of notes) byId.set(n.id, n);
+		for (const n of bookMarks) byId.set(n.id, n);
+		for (const id of deletedMarkIds) byId.delete(id);
+		bookMarks = [...byId.values()];
+		for (const n of bookMarks) drawHighlight(n);
 	}
 
 	// The drawer pages like every other list: 50 at a time, a sentinel plus
@@ -572,6 +1021,9 @@
 			const more = (Array.isArray(d.notes) ? d.notes : []) as BookNote[];
 			const fresh = more.filter((n) => !notes.some((x) => x.id === n.id));
 			notes = [...notes, ...fresh];
+			const known = new Set(bookMarks.map((x) => x.id));
+			const freshMarks = fresh.filter((n) => !known.has(n.id));
+			if (freshMarks.length) bookMarks = [...bookMarks, ...freshMarks];
 			for (const n of fresh) drawHighlight(n);
 			notesHasMore = !!d.hasMore;
 			notesCursor = d.nextCursor ?? null;
@@ -606,6 +1058,10 @@
 	onMount(() => {
 		if (browser && mount) {
 			void open();
+			const mq = matchMedia('(max-width: 639px)');
+			narrow = mq.matches;
+			const onMq = (e: MediaQueryListEvent) => (narrow = e.matches);
+			mq.addEventListener('change', onMq);
 			const onFlush = () => flushSave();
 			const onVisible = () => {
 				if (document.visibilityState === 'hidden') flushSave();
@@ -616,6 +1072,7 @@
 			document.addEventListener('fullscreenchange', onFs);
 			document.addEventListener('webkitfullscreenchange', onFs);
 			return () => {
+				mq.removeEventListener('change', onMq);
 				window.removeEventListener('pagehide', onFlush);
 				document.removeEventListener('visibilitychange', onVisible);
 				document.removeEventListener('fullscreenchange', onFs);
@@ -623,6 +1080,9 @@
 				clearTimeout(saveTimer);
 				clearTimeout(selTimer);
 				clearInterval(selPoll);
+				clearTimeout(railPressTimer);
+				alive = false;
+				searchTask += 1;
 				try {
 					rendition?.destroy();
 					epubBook?.destroy();
@@ -644,6 +1104,7 @@
 			const fileRes = await fetch(`/api/books/${encodeURIComponent(book.id)}/file`);
 			if (!fileRes.ok) throw new Error('The stored EPUB could not be fetched.');
 			epubBook = ePub(await fileRes.arrayBuffer());
+			spineCount = epubBook.spine?.spineItems?.length ?? 0;
 			rendition = epubBook.renderTo(mount!, { flow: 'scrolled', spread: 'none', width: '100%', height: '100%' });
 			rendition.themes.fontSize(`${scale}%`);
 			rendition.on('selected', onSelected);
@@ -702,11 +1163,23 @@
 			const nav = await epubBook.loaded.navigation;
 			toc = flattenToc(nav.toc ?? []);
 			// Whole-book percentages: generate in the background; relocated
-			// keeps reporting 0% until it finishes.
-			void epubBook.locations.generate(640).catch(() => {});
+			// keeps reporting 0% until it finishes. The rail updates when it
+			// resolves, and meanwhile uses the spine section as a fallback.
+			void epubBook.locations
+				.generate(640)
+				.then(() => {
+					if (!alive) return;
+					locationsReady = true;
+					if (lastLoc?.cfi) {
+						const current = markFraction(lastLoc.cfi);
+						if (Number.isFinite(current)) currentBookPosition = current;
+					}
+				})
+				.catch(() => {});
 			await tick();
 			for (const n of notes) drawHighlight(n);
 			ready = true;
+			void loadAllMarks();
 			startSelectionPoll();
 		} catch (e) {
 			loadingErr = (e as Error)?.message ?? 'Could not open this EPUB.';
@@ -720,8 +1193,10 @@
 		height under only `min-h-dvh` resolves to 0 and renders nothing. -->
 	<!-- The book owns the viewport edge-to-edge on phones: side padding
 		here showed the dark app background as black "margins" next to the
-		white page. Desktop keeps the framing columns. -->
-	<div class="mx-auto h-full w-full max-w-3xl px-0 sm:px-6">
+		white page. Desktop keeps the framing columns. Only the status-bar
+		safe area is inset; the chrome floats over the page instead of
+		reserving a full command line. -->
+	<div class="mx-auto h-full w-full max-w-3xl px-0 pt-[env(safe-area-inset-top)] sm:px-6">
 		<div bind:this={mount} class="h-full w-full"></div>
 	</div>
 
@@ -738,7 +1213,7 @@
 
 	{#if chromeVisible}
 		<!-- Floating chrome: back left, commands right. No bar, no footer. -->
-		<div class="fixed top-[max(0.5rem,env(safe-area-inset-top))] right-2 left-2 z-20 flex items-start justify-between">
+		<div class="absolute top-[calc(env(safe-area-inset-top)_+_1.5rem)] right-2 left-2 z-20 flex items-start justify-between">
 			<button
 				type="button"
 				class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-stone-200/80 bg-white/85 text-stone-600 shadow-sm backdrop-blur hover:bg-stone-100 dark:border-stone-800/80 dark:bg-stone-900/85 dark:text-stone-300"
@@ -753,37 +1228,84 @@
 				<button type="button" class="grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-label="Larger text" onclick={() => applyScale(scale + 10)}><Plus class="h-4 w-4" /></button>
 				<span class="h-4 w-px bg-stone-200 dark:bg-stone-700" aria-hidden="true"></span>
 				<button type="button" class="grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-pressed={panel === 'toc'} aria-label="Table of contents" onclick={() => (panel = panel === 'toc' ? null : 'toc')}><List class="h-4 w-4" /></button>
+				<button type="button" class="grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-pressed={panel === 'search'} aria-label="Search in book" onclick={() => openPanel('search')}><Search class="h-4 w-4" /></button>
 				<button type="button" class="relative grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-pressed={panel === 'notes'} aria-label="Highlights and notes" onclick={() => (panel = panel === 'notes' ? null : 'notes')}>
 					<Bookmark class="h-4 w-4" />
 					{#if notesTotal > 0}<span class="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-semibold text-stone-900">{notesTotal}</span>{/if}
 				</button>
+				<button type="button" class="relative grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-label={miniApps.agentChatActive ? 'Open Ask (answer in progress)' : miniApps.agentChatUnread ? 'Open Ask (new answer)' : 'Open Ask'} title="Ask" onclick={() => miniApps.openAgent()}>
+					<MessageCircle class="h-4 w-4" />
+					{#if miniApps.agentChatActive || miniApps.agentChatUnread}
+						<span class="absolute top-0.5 right-0.5 h-2 w-2 rounded-full ring-2 ring-white dark:ring-stone-900 {miniApps.agentChatActive ? 'bg-emerald-500' : 'bg-amber-400'}" aria-hidden="true"></span>
+					{/if}
+				</button>
 				{#if fsSupported}
 					<button type="button" class="grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-pressed={isFullscreen} aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen (hides the browser bars)'} onclick={() => void toggleFullscreen()}>{#if isFullscreen}<Minimize2 class="h-4 w-4" />{:else}<Maximize2 class="h-4 w-4" />{/if}</button>
 				{/if}
-				<button type="button" class="grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-label="Hide controls" title="Hide controls (tap the page to show them again)" onclick={() => (chromeVisible = false)}><EyeOff class="h-4 w-4" /></button>
+				<button type="button" class="grid h-8 w-8 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" aria-label="Hide controls" title="Hide controls (tap the page to show them again)" onclick={() => setChromeVisible(false)}><EyeOff class="h-4 w-4" /></button>
 			</div>
 		</div>
 	{:else}
 		<!-- Hidden chrome leaves one small eye at the corner: the page tap
-			toggles too, but the affordance must never be invisible. The
-			book paper is always light, so this pill stays a light surface
-			with a dark icon even in dark mode. -->
-		<button
-			type="button"
-			class="fixed top-[max(0.5rem,env(safe-area-inset-top))] right-2 z-20 grid h-9 w-9 place-items-center rounded-full border border-stone-300/80 bg-white/95 text-stone-700 shadow-md backdrop-blur hover:bg-white hover:text-stone-900"
-			aria-label="Show controls"
-			onclick={() => (chromeVisible = true)}
-		><Eye class="h-4 w-4" /></button>
+			toggles too, but the affordance must never be invisible. Ask stays
+			visible beside it while an answer is running or arrived unseen, so
+			closing the dialog never hides the conversation. The book paper is
+			always light, so these pills stay light with dark icons in dark mode. -->
+		<div class="absolute top-[calc(env(safe-area-inset-top)_+_1.5rem)] right-2 z-20 flex items-center gap-1">
+			{#if miniApps.agentChatActive || miniApps.agentChatUnread}
+				<button
+					type="button"
+					class="relative grid h-9 w-9 place-items-center rounded-full border border-stone-300/80 bg-white/95 text-stone-700 shadow-md backdrop-blur hover:bg-white hover:text-stone-900"
+					aria-label={miniApps.agentChatActive ? 'Open Ask (answer in progress)' : 'Open Ask (new answer)'}
+					title="Open Ask"
+					onclick={() => miniApps.openAgent()}
+				>
+					<MessageCircle class="h-4 w-4" />
+					<span class="absolute top-1 right-1 h-2 w-2 rounded-full ring-2 ring-white {miniApps.agentChatActive ? 'bg-emerald-500' : 'bg-amber-400'}" aria-hidden="true"></span>
+				</button>
+			{/if}
+			<button
+				type="button"
+				class="grid h-9 w-9 place-items-center rounded-full border border-stone-300/80 bg-white/95 text-stone-700 shadow-md backdrop-blur hover:bg-white hover:text-stone-900"
+				aria-label="Show controls"
+				onclick={() => setChromeVisible(true)}
+			><Eye class="h-4 w-4" /></button>
+		</div>
 	{/if}
 
 	{#if panel}
 		<!-- The drawer sits under the floating chrome: top padding clears
 			the command cluster so both stay tappable. -->
-		<aside class="fixed inset-y-0 right-0 z-20 flex w-[min(21rem,100vw)] flex-col border-l border-stone-200 bg-white/98 pt-[3.25rem] backdrop-blur dark:border-stone-800 dark:bg-stone-950/98" aria-label={panel === 'toc' ? 'Table of contents' : 'Highlights and notes'}>
+		<aside
+			class="fixed inset-y-0 right-0 z-30 flex w-full flex-col border-l border-stone-200 bg-white/98 pt-[calc(env(safe-area-inset-top)_+_0.75rem)] backdrop-blur sm:w-[min(21rem,100vw)] dark:border-stone-800 dark:bg-stone-950/98"
+			transition:fly={{ x: narrow ? '100%' : 0, opacity: 1, duration: narrow ? motionMs(PANEL_MS) : 0 }}
+			aria-label={panel === 'toc' ? 'Table of contents' : panel === 'notes' ? 'Highlights and notes' : 'Search in book'}
+		>
 			<div class="flex items-center justify-between px-4 py-2">
-				<h2 class="min-w-0 truncate text-xs font-medium uppercase tracking-widest text-stone-500">{panel === 'toc' ? book.title : `Notes (${notesTotal})`}</h2>
+				<h2 class="min-w-0 truncate text-xs font-medium uppercase tracking-widest text-stone-500">{panel === 'toc' ? book.title : panel === 'notes' ? `Notes (${notesTotal})` : 'Search'}</h2>
 				<button type="button" class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close panel" onclick={() => (panel = null)}><X class="h-4 w-4" /></button>
 			</div>
+			{#if panel === 'search'}
+				<form class="px-4 pb-2" onsubmit={(e) => { e.preventDefault(); void runSearch(); }}>
+					<div class="flex items-center gap-1.5">
+						<input
+							bind:this={searchInput}
+							bind:value={searchQuery}
+							type="search"
+							enterkeyhint="search"
+							placeholder="Search in this book"
+							aria-label="Search in this book"
+							class="min-h-9 min-w-0 flex-1 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-base text-stone-800 outline-none placeholder:text-stone-400 focus:border-stone-500 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100"
+						/>
+						<button
+							type="submit"
+							class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-stone-900 text-white hover:bg-stone-800 disabled:opacity-50 dark:bg-stone-700 dark:hover:bg-stone-600"
+							aria-label="Find matches"
+							disabled={searchBusy || !searchQuery.trim()}
+						><Search class="h-4 w-4" /></button>
+					</div>
+				</form>
+			{/if}
 			<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-6" bind:this={notesScroll}>
 				{#if panel === 'toc'}
 					{#if toc.length === 0}
@@ -802,14 +1324,42 @@
 							{/each}
 						</ul>
 					{/if}
+				{:else if panel === 'search'}
+					{#if searchBusy}
+						<p class="px-2 py-6 text-center text-xs text-stone-500 dark:text-stone-400">Searching…</p>
+					{:else if searchError}
+						<p class="px-2 py-6 text-center text-xs text-rose-600 dark:text-rose-400">{searchError}</p>
+					{:else if searchDone && searchResults.length === 0}
+						<p class="px-2 py-6 text-center text-xs text-stone-500 dark:text-stone-400">No matches for “{lastSearchQuery}”.</p>
+					{:else if searchResults.length > 0}
+						<p class="px-2 pb-1.5 text-[11px] tabular-nums text-stone-500 dark:text-stone-400">
+							{searchResults.length}{searchTruncated ? '+' : ''} {searchResults.length === 1 ? 'match' : 'matches'} for “{lastSearchQuery}”
+						</p>
+						<ul class="space-y-1.5">
+							{#each searchResults as r (r.cfi)}
+								<li>
+									<button
+										type="button"
+										class="block w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-left hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800"
+										onclick={() => void goTo(r.cfi)}
+									>
+										<span class="line-clamp-3 text-[12px] leading-snug text-stone-700 dark:text-stone-300">{r.excerpt}</span>
+										{#if r.chapter}<span class="mt-1 block truncate text-[10px] font-medium uppercase tracking-wide text-stone-400 dark:text-stone-500">{r.chapter}</span>{/if}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-2 py-6 text-center text-xs text-stone-500 dark:text-stone-400">Type a word or phrase to search this book.</p>
+					{/if}
 				{:else}
 					{#if notes.length === 0}
-						<p class="px-2 py-6 text-center text-sm text-stone-500">No highlights yet. Select text in the book to add one.</p>
+						<p class="px-2 py-6 text-center text-sm text-stone-500">No highlights, notes, or questions yet. Select text in the book to add one.</p>
 					{:else}
 						<ul class="space-y-2 px-2">
 							{#each notes as n (n.id)}
 								<li class="rounded-xl border border-stone-200 bg-white px-3 py-2 dark:border-stone-800 dark:bg-stone-900">
-									<button type="button" class="block text-left" onclick={() => void goTo(n.cfi)}>
+									<button type="button" class="block text-left" onclick={() => void jumpToMark(n)}>
 										<p class="line-clamp-2 text-[12px] italic text-stone-600 dark:text-stone-400">{n.excerpt || 'Highlighted text'}</p>
 									</button>
 									{#if n.note}<p class="mt-1 whitespace-pre-wrap text-[12px] text-stone-800 dark:text-stone-200">{n.note}</p>{/if}
@@ -832,8 +1382,8 @@
 	{/if}
 
 	<!-- Chapter navigation: bottom corners, thumb-reachable. Hidden with the
-		chrome, and while the selection toolbar owns the bottom. -->
-	{#if ready && chromeVisible && !selection && !editing}
+		chrome, and while the selection toolbar or a drawer owns the screen. -->
+	{#if ready && chromeVisible && !selection && !editing && !panel}
 		<div class="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-center justify-between px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
 			<button
 				type="button"
@@ -851,6 +1401,103 @@
 	{/if}
 </div>
 
+<!-- Mark rail: the thin track is always easy to reach. Long-press opens a
+	full-height drawer, with large mark targets and the current reading position. -->
+{#if ready && railMarks.length > 0 && !(narrow && panel) && !editing}
+	{#if railExpanded}
+		<aside
+			bind:this={railEl}
+			class="fixed inset-y-0 left-0 z-40 flex w-full flex-col border-r border-stone-200 bg-white/98 pt-[env(safe-area-inset-top)] shadow-xl backdrop-blur sm:w-[min(21rem,100vw)] dark:border-stone-800 dark:bg-stone-950/98"
+			aria-label="Marks in book"
+			transition:fly={{ x: narrow ? '-100%' : '-1.5rem', opacity: 0.15, duration: motionMs(PANEL_MS) }}
+		>
+			<div class="flex min-h-12 items-center justify-between border-b border-stone-200 px-4 py-2 dark:border-stone-800">
+				<h2 class="min-w-0 truncate text-xs font-medium uppercase tracking-widest text-stone-500 dark:text-stone-400">
+					Marks in book · {railMarks.length}
+				</h2>
+				<button
+					type="button"
+					class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
+					aria-label="Close marks"
+					onclick={() => (railExpanded = false)}
+				><X class="h-5 w-5" /></button>
+			</div>
+			<div class="border-b border-stone-200 px-4 py-3 dark:border-stone-800">
+				<div class="mb-1 flex items-center justify-between gap-2 text-xs">
+					<span class="font-medium text-sky-700 dark:text-sky-300">You are here</span>
+					<span class="tabular-nums text-stone-500 dark:text-stone-400">{Math.round(currentBookPosition * 100)}%</span>
+				</div>
+				<div class="h-1.5 overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800" role="meter" aria-label="Reading position" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(currentBookPosition * 100)}>
+					<div class="h-full rounded-full bg-sky-500 transition-[width] duration-200 motion-reduce:transition-none" style="width: {currentBookPosition * 100}%"></div>
+				</div>
+			</div>
+			<div class="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+				<ul class="space-y-2 py-3">
+					{#each railMarks as m (m.note.id)}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-14 w-full items-center gap-3 rounded-xl border border-stone-200 bg-white px-3 py-2 text-left hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800"
+								aria-label="{markLabel(m.kind)} at {Math.round(m.top * 100)}%: {m.note.excerpt || markLabel(m.kind)}"
+								onclick={() => void jumpToMark(m.note)}
+							>
+								<span class="h-3 w-3 shrink-0 rounded-full {markDotClass(m.kind)}"></span>
+								<span class="min-w-0 flex-1">
+									<span class="flex items-center gap-2">
+										<span class="text-xs font-semibold text-stone-800 dark:text-stone-100">{markLabel(m.kind)}</span>
+										<span class="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-stone-500 dark:bg-stone-800 dark:text-stone-400">{Math.round(m.top * 100)}%</span>
+									</span>
+									{#if m.chapter}<span class="mt-0.5 block truncate text-[10px] uppercase tracking-wide text-stone-400 dark:text-stone-500">{m.chapter}</span>{/if}
+									<span class="mt-0.5 block truncate text-xs text-stone-600 dark:text-stone-300">{m.note.excerpt || markLabel(m.kind)}</span>
+								</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		</aside>
+	{:else}
+		<nav
+			bind:this={railEl}
+			aria-label="Marks in book"
+			class="fixed left-0 top-[calc(env(safe-area-inset-top)_+_5rem)] bottom-[calc(env(safe-area-inset-bottom)_+_4rem)] z-10 w-4 select-none"
+			style="-webkit-touch-callout: none;"
+			onpointerdown={startRailPress}
+			onpointermove={moveRailPress}
+			onpointerup={endRailPress}
+			onpointercancel={endRailPress}
+			onpointerleave={endRailPress}
+			oncontextmenu={(e) => e.preventDefault()}
+		>
+			<div class="pointer-events-none absolute inset-y-0 left-0 w-0.5 rounded-full bg-stone-300/70 dark:bg-stone-600/70"></div>
+			{#each railMarks as m (m.note.id)}
+				<button
+					type="button"
+					class="absolute left-0 flex h-4 w-3.5 -translate-y-1/2 items-center rounded-r-full pl-0.5"
+					style="top: {Math.min(99.5, Math.max(0.5, m.top * 100))}%"
+					aria-label="{markLabel(m.kind)} at {Math.round(m.top * 100)}%: {m.note.excerpt || markLabel(m.kind)}"
+					title="{markLabel(m.kind)} · {Math.round(m.top * 100)}%"
+					onclick={() => {
+						if (suppressRailClick) return;
+						openRailPanel();
+					}}
+				><span class="block h-1 w-2.5 rounded-full {markDotClass(m.kind)}"></span></button>
+			{/each}
+		</nav>
+	{/if}
+{/if}
+
+<!-- Return button after jumping to a mark: restores the saved position. -->
+{#if ready && locationHistory.length > 0 && !panel}
+	<button
+		type="button"
+		class="fixed right-3 top-1/2 z-30 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-stone-200/80 bg-white/90 text-stone-600 shadow-md backdrop-blur transition hover:bg-white active:scale-95 motion-reduce:transition-none dark:border-stone-800/80 dark:bg-stone-900/90 dark:text-stone-300 dark:hover:bg-stone-900"
+		aria-label="Back to previous position"
+		title="Back to previous position"
+		onclick={() => void goBackToPrevious()}
+	><Undo2 class="h-4 w-4" /></button>
+{/if}
+
 <!-- Selection toolbar: appears after text is chosen, chrome hidden or not. -->
 {#if selection}
 	<div class="fixed inset-x-0 bottom-6 z-30 flex justify-center px-4">
@@ -858,7 +1505,7 @@
 			<p class="line-clamp-2 px-1 pb-1.5 text-[12px] italic text-stone-500">{selection.text}</p>
 			{#if composing}
 				<textarea
-					class="mb-1.5 min-h-16 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm text-stone-800 outline-none focus:border-stone-400 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+					class="mb-1.5 min-h-16 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-base text-stone-800 outline-none focus:border-stone-400 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
 					placeholder="Your note…"
 					bind:value={noteDraft}
 				></textarea>
@@ -869,6 +1516,7 @@
 					<button type="button" class="rounded-full bg-stone-900 px-3 py-1 text-xs font-medium text-white hover:bg-stone-800 dark:bg-stone-700" onclick={() => void addHighlight(true)}>Save note</button>
 				{:else}
 					<button type="button" class="rounded-full px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" onclick={() => void addHighlight(true)}>+ Note</button>
+					<button type="button" class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800" onclick={askSelection}><MessageCircle class="h-3.5 w-3.5" /> Ask</button>
 					<button type="button" class="rounded-full bg-amber-400 px-3 py-1 text-xs font-medium text-stone-900 hover:bg-amber-300" onclick={() => void addHighlight(false)}>Highlight</button>
 				{/if}
 			</div>
@@ -894,7 +1542,7 @@
 			</div>
 			<p class="mb-2 line-clamp-3 text-[12px] italic text-stone-500">{editing.excerpt}</p>
 			<textarea
-				class="min-h-24 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm text-stone-800 outline-none focus:border-stone-400 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
+				class="min-h-24 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-base text-stone-800 outline-none focus:border-stone-400 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100"
 				placeholder="Your note…"
 				bind:value={editText}
 			></textarea>
@@ -913,7 +1561,7 @@
 		class="fixed inset-0 z-40 grid place-items-end bg-stone-900/40 backdrop-blur-md dark:bg-black/60 p-4 sm:place-items-center"
 		role="dialog"
 		aria-modal="true"
-		aria-label="Highlight actions"
+		aria-label="Mark actions"
 		tabindex="-1"
 		onclick={(e) => { if (e.target === e.currentTarget) markMenu = null; }}
 		onkeydown={handleMarkMenuKeydown}
@@ -921,8 +1569,8 @@
 	>
 		<div class="w-full max-w-sm rounded-2xl bg-white p-2 shadow-xl dark:bg-stone-900" transition:fly={{ y: PANEL_Y, duration: motionMs(PANEL_MS) }}>
 			<div class="px-3.5 pb-2 pt-3">
-				<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">Highlight</h2>
-				<p class="mt-0.5 line-clamp-2 text-xs italic text-stone-500 dark:text-stone-400">{markMenu.excerpt || 'Highlighted text'}</p>
+				<h2 class="text-sm font-semibold text-stone-900 dark:text-stone-100">{markLabel(markKind(markMenu))}</h2>
+				<p class="mt-0.5 line-clamp-2 text-xs italic text-stone-500 dark:text-stone-400">{markMenu.excerpt || 'Selected text'}</p>
 				{#if markMenu.note}<p class="mt-1 line-clamp-2 text-xs text-stone-600 dark:text-stone-300">{markMenu.note}</p>{/if}
 			</div>
 			<div class="flex flex-col">
@@ -935,7 +1583,7 @@
 					type="button"
 					class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
 					onclick={markMenuDelete}
-				><Trash2 class="h-4 w-4" /> Delete highlight</button>
+				><Trash2 class="h-4 w-4" /> Delete {markLabel(markKind(markMenu)).toLowerCase()}</button>
 			</div>
 		</div>
 	</div>

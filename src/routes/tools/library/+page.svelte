@@ -25,7 +25,7 @@
 </script>
 
 <main class="min-h-dvh">
-	<div class="mx-auto {widthClass} px-2 pt-[max(1rem,env(safe-area-inset-top))] pb-24 sm:px-6">
+	<div class="mx-auto {widthClass} px-6 pt-[calc(env(safe-area-inset-top)_+_1.5rem)] pb-24">
 		<PublicHeader siteTitle={data.publicConfig.siteTitle} />
 		<LibraryTab onError={(message) => showToast(message)} {widthClass} {lang} />
 	</div>

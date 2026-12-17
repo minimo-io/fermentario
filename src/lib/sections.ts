@@ -7,7 +7,6 @@ import type { Component } from 'svelte';
 import NotebookPen from '@lucide/svelte/icons/notebook-pen';
 import ListTodo from '@lucide/svelte/icons/list-todo';
 import Scale from '@lucide/svelte/icons/scale';
-import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Briefcase from '@lucide/svelte/icons/briefcase';
 import Package from '@lucide/svelte/icons/package';
 import Radio from '@lucide/svelte/icons/radio';
@@ -18,7 +17,7 @@ export interface Section {
 	icon: Component;
 }
 
-export type SectionId = 'notes' | 'todo' | 'principles' | 'influences' | 'businesses' | 'stocks' | 'nostr';
+export type SectionId = 'notes' | 'todo' | 'principles' | 'businesses' | 'stocks' | 'nostr';
 
 export type View = SectionId;
 
@@ -26,7 +25,6 @@ export const SECTIONS: Section[] = [
 	{ id: 'notes', label: 'Notes', icon: NotebookPen },
 	{ id: 'todo', label: 'To-Do', icon: ListTodo },
 	{ id: 'principles', label: 'Principles', icon: Scale },
-	{ id: 'influences', label: 'Influences', icon: Lightbulb },
 	{ id: 'businesses', label: 'Businesses', icon: Briefcase },
 	{ id: 'stocks', label: 'Stocks', icon: Package },
 	{ id: 'nostr', label: 'Nostr', icon: Radio }
@@ -34,7 +32,7 @@ export const SECTIONS: Section[] = [
 
 /** Reorderable sections. Businesses and Stocks are fixed on the right and
  *  never join the persisted order. */
-export const REORDERABLE_SECTIONS: SectionId[] = ['notes', 'todo', 'principles', 'influences', 'nostr'];
+export const REORDERABLE_SECTIONS: SectionId[] = ['notes', 'todo', 'principles', 'nostr'];
 export const FIXED_SECTIONS: SectionId[] = ['businesses', 'stocks'];
 
 export const DEFAULT_SECTION_ORDER: SectionId[] = REORDERABLE_SECTIONS.slice();

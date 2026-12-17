@@ -352,11 +352,11 @@
 
 <main class="{fullscreen ? 'fixed inset-0 z-[100] min-h-dvh overflow-y-auto bg-white dark:bg-stone-950' : 'min-h-dvh'}">
 	{#if fullscreen}
-		<button data-fixed-top-obstacle type="button" class="fixed right-4 top-4 z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
+		<button data-fixed-top-obstacle type="button" class="fixed right-4 top-[calc(env(safe-area-inset-top)_+_1.5rem)] z-[101] inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" onclick={() => void exitFullscreen()} aria-label="Exit fullscreen mode (Escape)">
 			<Minimize class="h-4 w-4" /> Exit fullscreen <kbd class="rounded bg-stone-100 px-1.5 py-0.5 text-xs dark:bg-stone-800">Esc</kbd>
 		</button>
 	{/if}
-	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[max(1rem,env(safe-area-inset-top))] pb-24'}">
+	<div class="mx-auto {contentClass} px-6 {fullscreen ? 'pt-20 pb-12' : 'pt-[calc(env(safe-area-inset-top)_+_1.5rem)] pb-24'}">
 		{#if readOnly}
 			<p class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" role="status">
 				Offline copy · saved {data.offlineSavedAt ? new Date(data.offlineSavedAt).toLocaleString() : 'before the connection was lost'}. Read-only.
@@ -397,26 +397,25 @@
 			</p>
 		</header>{/if}
 
-		<article class="relative rounded-2xl border px-4 py-3 {note.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : note.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}">
-			{#if note.featured || note.important || (!fullscreen && !readOnly)}
-				<div class="mb-2 flex min-h-7 items-center gap-2">
-					{#if note.featured}<Star class="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
-					{#if note.important}<Flag class="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
-					{#if !fullscreen && !readOnly}
-						<button
-							type="button"
-							class="-mr-1.5 ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
-							aria-label="Note actions"
-							onclick={() => (menuOpen = true)}
-						>
-							<EllipsisVertical class="h-5 w-5" />
-						</button>
-					{/if}
-				</div>
+		{#snippet noteToolbar()}
+			{#if note.featured}<Star class="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" aria-label="Featured" />{/if}
+			{#if note.important}<Flag class="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-label="Important" />{/if}
+			{#if !fullscreen && !readOnly}
+				<button
+					type="button"
+					class="-mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-300 dark:text-stone-600 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300"
+					aria-label="Note actions"
+					onclick={() => (menuOpen = true)}
+				>
+					<EllipsisVertical class="h-5 w-5" />
+				</button>
 			{/if}
+		{/snippet}
+		<article class="relative rounded-2xl border px-4 py-3 {note.important ? 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/25' : note.featured ? 'border-amber-400 bg-white/70 dark:bg-stone-900/70' : 'border-stone-200/80 bg-white/70 dark:border-stone-800/80 dark:bg-stone-900/70'}">
 			<NoteBody
 				{note}
 				variant="page"
+				toolbar={note.featured || note.important || (!fullscreen && !readOnly) ? noteToolbar : undefined}
 				showCover={!readOnly}
 				showAudio={!readOnly}
 				enableHighlights={!readOnly}

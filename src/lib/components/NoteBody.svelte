@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import X from '@lucide/svelte/icons/x';
 	import TagChip from '$lib/components/TagChip.svelte';
 	import VideoPill from '$lib/components/VideoPill.svelte';
 	import NoteLinkPills from '$lib/components/NoteLinkPills.svelte';
@@ -8,10 +9,12 @@
 	import { getNoteHeadings, renderNoteContent, type NoteHeading } from '$lib/note-links';
 	import { createNoteFold } from '$lib/note-fold.svelte';
 	import type { Note, NoteTextHighlight } from '$lib/types';
+	import type { Snippet } from 'svelte';
 	import { onMount, tick } from 'svelte';
 	import { showToast } from '$lib/toast.svelte';
-	import { slide } from 'svelte/transition';
+	import { fade, slide } from 'svelte/transition';
 	import { motionMs } from '$lib/motion';
+	import { miniApps } from '$lib/mini-apps.svelte';
 
 	// ONE rendering of a note for the note rows and the two note pages: admin
 	// list, admin note page, public note page. Fixed order everywhere:
@@ -28,6 +31,7 @@
 		showAudio?: boolean;
 		removableTags?: boolean;
 		enableHighlights?: boolean;
+		toolbar?: Snippet;
 		onRemoveTag?: (tag: string) => void;
 		lang?: string;
 	};
@@ -40,9 +44,14 @@
 		showAudio = true,
 		removableTags = false,
 		enableHighlights = false,
+		toolbar,
 		onRemoveTag
 	}: Props = $props();
 	let contentsOpen = $state(true);
+	let contentsEl = $state<HTMLElement | null>(null);
+	let stickyContentsVisible = $state(false);
+	let stickyContentsDismissed = $state(false);
+	let contentsModalOpen = $state(false);
 	let collapsedHeadings = $state<Record<string, boolean>>({});
 	type SavedHighlight = NoteTextHighlight;
 	type HighlightAction = { quote: string; prefix: string; suffix: string; top: number; left: number; removeId?: string };
@@ -68,6 +77,70 @@
 	}
 	const headingCount = $derived(countHeadingItems(headings));
 
+	async function openHeading(id: string) {
+		if (!id) return;
+		await tick();
+		const target = Array.from(fold.textEls[note.id]?.querySelectorAll<HTMLElement>('[id]') ?? []).find((el) => el.id === id);
+		if (!target) return;
+		if (fold.collapsed[note.id]) {
+			await fold.toggle(note.id);
+			await tick();
+		}
+		target.scrollIntoView({
+			block: 'start',
+			behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+		});
+	}
+
+	function navigateToHeading(id: string) {
+		if (!id) return;
+		const url = new URL(window.location.href);
+		url.hash = id;
+		if (url.href !== window.location.href) history.pushState(null, '', url);
+		void openHeading(id);
+	}
+
+	function onModalContentsClick(event: MouseEvent) {
+		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-note-heading]');
+		if (!link) return;
+		event.preventDefault();
+		let id = link.dataset.noteHeading || link.hash.slice(1);
+		try { id = decodeURIComponent(id); } catch {}
+		if (!id) return;
+		contentsModalOpen = false;
+		navigateToHeading(id);
+	}
+
+	$effect(() => {
+		const el = contentsEl;
+		if (variant !== 'page' || preview || headingCount <= 1 || !el) {
+			stickyContentsVisible = false;
+			stickyContentsDismissed = false;
+			return;
+		}
+		const observer = new IntersectionObserver(([entry]) => {
+			if (!entry) return;
+			if (entry.isIntersecting) {
+				stickyContentsVisible = false;
+				stickyContentsDismissed = false;
+			} else if (entry.boundingClientRect.top < 0 && !stickyContentsDismissed) {
+				stickyContentsVisible = true;
+			}
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		if (!contentsModalOpen) return;
+		const onKeydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') contentsModalOpen = false;
+		};
+		window.addEventListener('keydown', onKeydown);
+		return () => window.removeEventListener('keydown', onKeydown);
+	});
+
 	function contentsStorageKey() {
 		return `ferm:note-contents:${note.id}`;
 	}
@@ -91,6 +164,17 @@
 	const fold = createNoteFold();
 	const contentEl = $derived(fold.textEls[note.id] ?? null);
 	const html = $derived(renderNoteContent(note.content, note.linkedNotes, { publicUi, headings: variant === 'page' && !preview, noteId: preview ? undefined : note.id }));
+
+	$effect(() => {
+		if (variant !== 'page' || preview || publicUi) return;
+		const noteId = note.id;
+		miniApps.setCurrentNoteContext({
+			id: noteId,
+			title: note.title || 'Untitled note',
+			content: String(note.content ?? '').slice(0, 900)
+		});
+		return () => miniApps.clearCurrentNoteContext(noteId);
+	});
 
 	$effect(() => {
 		if (variant !== 'row' || publicUi) return;
@@ -142,20 +226,6 @@
 			// Keep the default open state when browser storage is unavailable.
 		}
 		if (variant !== 'page' || preview) return;
-		const openHeading = async (id: string) => {
-			if (!id) return;
-			await tick();
-			const target = Array.from(fold.textEls[note.id]?.querySelectorAll<HTMLElement>('[id]') ?? []).find((el) => el.id === id);
-			if (!target) return;
-			if (fold.collapsed[note.id]) {
-				await fold.toggle(note.id);
-				await tick();
-			}
-			target.scrollIntoView({
-				block: 'start',
-				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-			});
-		};
 		const openHash = () => {
 			let id: string;
 			try { id = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
@@ -396,6 +466,34 @@
 	}
 </script>
 
+{#snippet foldToggle()}
+	<button
+		type="button"
+		class="inline-flex h-6 items-center gap-1 rounded px-1 text-[11px] font-medium text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:hover:bg-stone-800 dark:hover:text-stone-300"
+		aria-label={fold.collapsed[note.id] ? 'Expand note' : 'Collapse note'}
+		aria-expanded={fold.collapsed[note.id] ? 'false' : 'true'}
+		onclick={() => void fold.toggle(note.id)}
+	>
+		<ChevronDown
+			class="h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none {fold.collapsed[note.id]
+				? '-rotate-90'
+				: ''}"
+		/>
+		{#if fold.collapsed[note.id]}<span>Expand</span>{/if}
+	</button>
+{/snippet}
+
+{#if toolbar}
+	<div class="mb-2 flex min-h-7 items-center gap-2">
+		{#if !preview && (fold.collapsed[note.id] || fold.foldable[note.id])}
+			{@render foldToggle()}
+		{/if}
+		<div class="ml-auto flex min-w-0 items-center gap-2">
+			{@render toolbar()}
+		</div>
+	</div>
+{/if}
+
 {#if note.coverId && showCover}
 	<NoteCover coverId={note.coverId} {variant} />
 {/if}
@@ -425,7 +523,7 @@
 {/if}
 
 {#if headingCount > 1}
-	<nav data-note-contents={note.id} class="my-4 rounded-xl border border-stone-200/80 bg-stone-50/80 px-4 py-3 dark:border-stone-800 dark:bg-stone-950/50" aria-label="Note contents">
+	<nav bind:this={contentsEl} data-note-contents={note.id} class="my-4 rounded-xl border border-stone-200/80 bg-stone-50/80 px-4 py-3 dark:border-stone-800 dark:bg-stone-950/50" aria-label="Note contents">
 		<button type="button" class="flex min-h-8 w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400" aria-expanded={contentsOpen} onclick={toggleContents}>
 			<span>Contents</span>
 			<ChevronDown class="h-4 w-4 transition-transform duration-200 motion-reduce:transition-none {contentsOpen ? '' : '-rotate-90'}" />
@@ -438,26 +536,85 @@
 	</nav>
 {/if}
 
+{#if stickyContentsVisible && !stickyContentsDismissed}
+	<nav
+		class="fixed inset-x-0 top-[calc(env(safe-area-inset-top)_+_0.5rem)] z-40 mx-auto max-w-4xl px-3"
+		aria-label="Note contents"
+		transition:slide={{ duration: motionMs(180) }}
+	>
+		<div class="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white/95 p-2 shadow-lg backdrop-blur dark:border-stone-700 dark:bg-stone-900/95">
+			<button
+				type="button"
+				class="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+				aria-haspopup="dialog"
+				aria-label="Open note contents"
+				onclick={() => (contentsModalOpen = true)}
+			>
+				<span class="min-w-0">
+					<span class="block text-[10px] font-semibold uppercase tracking-widest text-stone-500 dark:text-stone-400">Contents</span>
+					<span class="block truncate text-xs text-stone-700 dark:text-stone-200">Browse {headingCount} headings</span>
+				</span>
+				<ChevronDown class="h-4 w-4 shrink-0 text-stone-500 dark:text-stone-400" />
+			</button>
+			<button
+				type="button"
+				class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+				aria-label="Hide sticky contents"
+				title="Hide contents"
+				onclick={() => {
+					stickyContentsDismissed = true;
+					stickyContentsVisible = false;
+				}}
+			><X class="h-4 w-4" /></button>
+		</div>
+	</nav>
+{/if}
+
+{#if contentsModalOpen}
+	<div
+		class="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/35 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm dark:bg-black/55"
+		role="presentation"
+		onclick={(event) => {
+			if (event.target === event.currentTarget) contentsModalOpen = false;
+		}}
+		transition:fade={{ duration: motionMs(180) }}
+	>
+		<div
+			class="flex h-full max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl dark:border-stone-700 dark:bg-stone-900"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Note contents"
+			tabindex="-1"
+			onclick={onModalContentsClick}
+			onkeydown={(event) => {
+				if (event.key === 'Escape') contentsModalOpen = false;
+			}}
+			transition:slide={{ duration: motionMs(180) }}
+		>
+			<div class="flex min-h-14 items-center justify-between border-b border-stone-200 px-4 dark:border-stone-800">
+				<div class="min-w-0">
+					<h2 class="text-xs font-semibold uppercase tracking-widest text-stone-800 dark:text-stone-100">Contents</h2>
+					<p class="text-[11px] text-stone-500 dark:text-stone-400">{headingCount} headings</p>
+				</div>
+				<button
+					type="button"
+					class="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+					aria-label="Close contents"
+					onclick={() => (contentsModalOpen = false)}
+				><X class="h-4 w-4" /></button>
+			</div>
+			<nav class="min-h-0 flex-1 overflow-y-auto p-3" aria-label="Note headings">
+				{@render headingItems(headings)}
+			</nav>
+		</div>
+	</div>
+{/if}
+
 {#if !preview && (fold.collapsed[note.id] || fold.foldable[note.id])}
 	<!-- The fold lives on its own compact control above the text, never on the
 	text itself and never as a side column: the body stays selectable and keeps
 	the full card width on mobile. -->
-	<div class="mb-0.5 flex items-center">
-		<button
-			type="button"
-			class="-ml-1 inline-flex h-6 items-center gap-1 rounded px-1 text-[11px] font-medium text-stone-400 hover:bg-stone-100 hover:text-stone-600 dark:hover:bg-stone-800 dark:hover:text-stone-300"
-			aria-label={fold.collapsed[note.id] ? 'Expand note' : 'Collapse note'}
-			aria-expanded={fold.collapsed[note.id] ? 'false' : 'true'}
-			onclick={() => void fold.toggle(note.id)}
-		>
-			<ChevronDown
-				class="h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none {fold.collapsed[note.id]
-					? '-rotate-90'
-					: ''}"
-			/>
-			{#if fold.collapsed[note.id]}<span>Expand</span>{/if}
-		</button>
-	</div>
+	{#if !toolbar}<div class="mb-0.5 flex items-center">{@render foldToggle()}</div>{/if}
 	<div
 		bind:this={fold.foldEls[note.id]}
 		class="transition-[max-height] duration-[180ms] ease-out motion-reduce:transition-none {fold.maxHeights[note.id] !== undefined || fold.collapsed[note.id]

@@ -24,6 +24,11 @@ export interface MiniAppDef {
 	icon: Component;
 }
 
+export type AgentNoteContext = {
+	id: string;
+	title: string;
+	content: string;
+};
 
 type Usage = { count: number; lastUsedAt: number };
 
@@ -93,14 +98,19 @@ export const MINI_APPS: MiniAppDef[] = [
 class MiniAppsStore {
 	open = $state(false);
 	openAgentChat = $state(false);
+	/** One-shot prompt that the Ask modal puts in its input when it opens. */
+	agentChatSeed = $state<{ id: number; text: string } | null>(null);
 	/** Keep the chat mounted after the first open so minimizing does not cancel it. */
 	agentChatMounted = $state(false);
 	/** True while the agent chat streams an answer, also when it is minimized. */
 	agentChatActive = $state(false);
+	/** True when an answer arrived while the chat was closed. */
+	agentChatUnread = $state(false);
 	usage = $state<Record<string, Usage>>({});
 	latestNote = $state<Note | null>(null);
 	latestNoteLoaded = $state(false);
 	latestNoteLoading = $state(false);
+	currentNoteContext = $state<AgentNoteContext | null>(null);
 	private latestNoteRequest: Promise<void> | null = null;
 
 	loadUsage() {
@@ -180,6 +190,35 @@ class MiniAppsStore {
 	closeModal() {
 		this.open = false;
 	}
+
+	setCurrentNoteContext(context: AgentNoteContext | null) {
+		this.currentNoteContext = context;
+	}
+
+	clearCurrentNoteContext(noteId: string) {
+		if (this.currentNoteContext?.id === noteId) this.currentNoteContext = null;
+	}
+
+	/** Open the Ask panel without changing its saved conversation. */
+	openAgent() {
+		this.agentChatMounted = true;
+		this.agentChatSeed = null;
+		this.agentChatUnread = false;
+		this.openAgentChat = true;
+	}
+
+	/** Open Ask with a prompt already in the input, ready to edit or send. */
+	askAgent(text: string) {
+		this.recordUse('agent-chat');
+		this.agentChatMounted = true;
+		this.agentChatSeed = { id: Date.now(), text };
+		this.agentChatUnread = false;
+		this.openAgentChat = true;
+	}
+
+	consumeAgentChatSeed(id: number) {
+		if (this.agentChatSeed?.id === id) this.agentChatSeed = null;
+	}
 }
 
 export const miniApps = new MiniAppsStore();
@@ -199,8 +238,7 @@ export function openMiniApp(app: MiniAppDef) {
 			return;
 		}
 		if (app.id === 'agent-chat') {
-			miniApps.agentChatMounted = true;
-			miniApps.openAgentChat = true;
+			miniApps.openAgent();
 			return;
 		}
 		return;

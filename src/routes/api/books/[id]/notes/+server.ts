@@ -22,7 +22,12 @@ export async function GET({ params, url }) {
 export async function POST({ params, request }) {
 	if (!getBook(params.id)) return json({ error: 'not found' }, { status: 404 });
 	const body = await request.json().catch(() => ({}));
-	const note = createBookNote(params.id, { cfi: body?.cfi, excerpt: body?.excerpt, note: body?.note });
+	const note = createBookNote(params.id, {
+		cfi: body?.cfi,
+		excerpt: body?.excerpt,
+		note: body?.note,
+		kind: body?.kind
+	});
 	if (!note) return json({ error: 'a highlight needs a selected range' }, { status: 400 });
 	return json({ note }, { status: 201 });
 }

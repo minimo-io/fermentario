@@ -77,14 +77,18 @@
 			return;
 		}
 		if (!dragId) return;
-		const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-section]');
-		const id = t?.getAttribute('data-section') as SectionId | null;
-		if (id) overId = id;
+		const target = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-section]');
+		const id = target?.getAttribute('data-section') as SectionId | null;
+		// Fixed sections are rendered in the same scrolling row but never join
+		// the persisted order, so ignore them as drop targets.
+		if (id && sections.some((s) => s.id === id)) overId = id;
 	}
 </script>
 
-<nav aria-label="Sections" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-	<div class="no-scrollbar -mx-1 flex min-w-0 flex-1 snap-x gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:px-0">
+<nav
+	aria-label="Sections"
+	class="no-scrollbar -mx-1 flex min-w-0 snap-x items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:px-0"
+>
 	{#each sections as s, i (s.id)}
 		<button
 			type="button"
@@ -103,8 +107,6 @@
 			{s.label}
 		</button>
 	{/each}
-	</div>
-	<div class="flex shrink-0 justify-end gap-2">
 	{#each fixed as s (s.id)}
 		<button
 			type="button"
@@ -118,5 +120,4 @@
 			{s.label}
 		</button>
 	{/each}
-	</div>
 </nav>

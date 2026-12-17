@@ -26,6 +26,12 @@
 	let { onError, widthClass = 'max-w-2xl', lang = 'en' }: Props = $props();
 
 	let books = $state<Book[]>([]);
+	const lastOpenedBookId = $derived(
+		books.reduce<Book | null>(
+			(latest, book) => book.lastReadAt > 0 && (!latest || book.lastReadAt > latest.lastReadAt) ? book : latest,
+			null
+		)?.id ?? null
+	);
 	let uploading = $state(false);
 	let addingBookmark = $state(false);
 	let addingWriting = $state(false);
@@ -143,7 +149,12 @@
 						class="min-w-0 flex-1 text-left"
 						onclick={() => void goto(`/admin/book/${b.id}`)}
 					>
-						<p class="truncate text-[15px] font-medium text-stone-800 dark:text-stone-200">{b.title}</p>
+						<div class="flex min-w-0 items-center gap-2">
+							<p class="truncate text-[15px] font-medium text-stone-800 dark:text-stone-200">{b.title}</p>
+							{#if b.id === lastOpenedBookId}
+								<span class="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">Last opened</span>
+							{/if}
+						</div>
 						<p class="mt-0.5 truncate text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
 							{b.author || 'Unknown author'} · {fmtSize(b.size)} · {b.lastReadAt > 0 ? `${Math.round(b.lastPct * 100)}% · ${fmtWhen(b)}` : 'not started'}
 						</p>

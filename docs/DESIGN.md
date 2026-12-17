@@ -23,7 +23,7 @@ sizing. Consult this before changing any of them.
 ## Navigation
 
 - Private sections live under `/admin` (`/admin/notes`, `/admin/todo`,
-  `/admin/principles`, `/admin/influences`,
+  `/admin/principles`,
   `/admin/stocks`, `/admin/ask`, `/admin/businesses/cubiq`,
   `/admin/businesses/trading`); old section URLs `307` to their `/admin`
   twin. `/` is the public homepage: published notes grouped by year then
@@ -99,10 +99,14 @@ sizing. Consult this before changing any of them.
   contain private journal data.
 - **Ask modal**: keep harness and model selectors behind the header settings
   button. Use the shared disclosure motion: `slide` with `motionMs(180)` and a
-  chevron that rotates over 200 ms with reduced-motion support.
+  chevron that rotates over 200 ms with reduced-motion support. In the EPUB
+  reader, the selection toolbar offers **Ask** with the passage as context. The
+  reader chrome keeps an Ask button that reopens the conversation, and hidden
+  chrome shows it beside the eye while an answer is running or arrived unseen.
+  Closing Ask keeps the request running.
 - **Market rail scope**: holdings and trading sit under the header on the
    section views only (`/admin/notes`, `/admin/todo`,
-   `/admin/principles`, `/admin/influences`, `/admin/stocks`,
+   `/admin/principles`, `/admin/stocks`,
     `/admin/businesses/*`). Heatmaps, Tags, a single note, task or principle,
     Ask, Diagnostics and Settings pages open without the market rail. Heatmaps
     and Tags also omit the urgent-task strip, global header, slogan and section
@@ -157,9 +161,19 @@ sizing. Consult this before changing any of them.
    Markdown headings have copy-link controls on hover, keyboard focus and touch.
   Heading links open the single note at the heading; duplicate headings use
     numeric suffixes. The single-note contents index appears when the note has
-    more than one heading, counting nested headings. It is nested by heading
-    level, toggles with the shared 180 ms fold motion, and scrolls smoothly without an
-   initial browser jump; reduced-motion preferences use an immediate scroll.
+     more than one heading, counting nested headings. It is nested by heading
+     level, toggles with the shared 180 ms fold motion, and scrolls smoothly without an
+    initial browser jump; reduced-motion preferences use an immediate scroll.
+     When the original index scrolls above the viewport, show a fixed compact
+     heading strip under the safe area. Observe the index with
+     `IntersectionObserver`; animate the strip with the shared 180 ms `slide`
+     motion. The strip opens a centered contents dialog with a vertical
+     `slide` animation; leave safe-area-aware margins around its nearly
+     full-height surface so it reads as a modal, not a new screen. Its heading
+     list reuses the same nested heading tree and per-parent collapse
+     controls as the inline index, with the same saved collapse state. The
+     list scrolls inside the dialog. The close button on the strip hides it
+     until the original index comes back into view.
     Admin note pages let the reader select text and save a private highlight.
     Show those saved marks in admin note-list rows as well as on the full page.
     Attach selection handlers to the rendered Markdown node and listen for
@@ -313,11 +327,11 @@ sizing. Consult this before changing any of them.
 - **Breakpoints**: mobile-first. `sm:` (640px) is the only breakpoint in use,
   for the desktop adjustments already present (composer padding, modal placement,
   heatmap height).
-- **Section bar**: the left group (Notes, To-Do, Principles,
-  Influences) keeps drag reorder and scrolls as one line. Businesses and
-  Stocks are fixed on the right, outside the persisted order and the Settings
-  section list. Desktop is one row (`justify-between`, left group scrolls);
-  mobile stacks the fixed pair on its own right-aligned line.
+- **Section bar**: every main section sits in one horizontal snap carousel
+  on mobile and desktop, never wrapping to a second line. Notes, To-Do,
+  Principles and Nostr keep drag reorder; Businesses and Stocks are fixed at
+  the end of the same row, outside the persisted order and the Settings
+  section list. The row scrolls sideways when the pills exceed the width.
 - **Stocks** (`StocksTab`): two tabs, **Consumables** and **Durables**, with
   counts, persisted in `ferm:stocks-tab`. Consumables group by category. Each
   category with a goal (`stock_category_goals`: `g`, `kg`, `ml` or `L`
@@ -481,9 +495,11 @@ sizing. Consult this before changing any of them.
    `ws://<lan-ip>:<port>/relay` locally) as a write relay for the account;
    `FERMENTARIO_NOSTR_RELAYS` (comma separated) replaces the fallback
    discovery relays for a self-hosted setup.
-  - **Library (EPUB reader mini app)**: `/tools/library` lists books as cards (title,
-    author · size · progress · last read, `Read` pill, trash behind the
-    standard confirm); `Library` opens from the mini-app picker and `/admin/library`
+   - **Library (EPUB reader mini app)**: `/tools/library` lists books as cards (title,
+     author · size · progress · last read, `Read` pill, trash behind the
+     standard confirm). Show a `Last opened` pill on the book with the greatest
+     non-zero `lastReadAt`, using the mini-app modal's amber latest-used badge.
+     `Library` opens from the mini-app picker and `/admin/library`
     redirects there. The bottom bar shows the most recently selected action
     (`Upload EPUB` by default) and expands with a chevron to show the other
     actions.
@@ -534,10 +550,20 @@ sizing. Consult this before changing any of them.
    be replaced, and a tap that misses the proxy must still open the sheet)
    . A mark tap is a dead gesture for chrome-toggling and paging. The reader shows only the book
    plus floating controls: back (history, falling back to Library), text
-   size `A− A+`, `Index` (TOC) and `Notes` in a top-right glass cluster, a
-   right-side drawer for both lists, and prev/next chapter pills docked in
+   size `A− A+`, `Index` (TOC), `Search` and `Notes` in a top-right glass
+   cluster, a right-side drawer for the TOC, search results and notes (full-width
+   and sliding in from the right on phones only; `sm:` keeps the 21rem drawer
+   with no animation; starts at `env(safe-area-inset-top) + 0.75rem` rather
+   than clearing the hidden chrome row, which left a large blank strip at the
+   top), and
+   prev/next chapter pills docked in
    the bottom corners (safe-area aware, lighter glass than the content,
-   hidden while the selection toolbar or note editor is open). SWIPE: a
+   hidden while the selection toolbar, note editor, or an open drawer is
+   showing). The chrome is
+   absolutely positioned over the page, including the single eye button when
+   the chrome is hidden, with `top: calc(env(safe-area-inset-top) + 1.5rem)`
+   so iOS top glass does not soften them. The book wrapper keeps only
+   `env(safe-area-inset-top)` and never reserves the command row. SWIPE: a
    fast, mostly-horizontal touch drag pages the book — left = next, right
    = previous (< 600 ms, |dx| > 60 px, |dx| > 2|dy|), read from the touch
    events epub.js forwards out of the content iframe plus a direct
@@ -554,6 +580,13 @@ sizing. Consult this before changing any of them.
    Selecting text raises the bottom toolbar (Highlight / + Note); an empty
    window selection (iOS timing) falls back to
    `rendition.getRange(cfi).toString()` before the toolbar is dismissed.
+   SEARCH: the `Search` button opens the drawer to a 16 px input that searches
+   every spine document case-insensitively on submit (the input avoids iOS
+   focus zoom), groups consecutive inline text nodes so phrases split by
+   `<em>` or a link still match, caps results at 100, and yields between
+   sections so the UI paints. Each result keeps its CFI and excerpt; tapping
+   it closes the drawer and displays that exact passage. Re-submitting bumps
+   a task token so stale scans cannot overwrite newer results.
    WebKit NEVER fires `selectionchange` inside the content iframes, so the
    engine's `selected` event stays silent on iOS: capture also runs 220 ms
    after every forwarded `touchend`/`mouseup`, reading the live selection
@@ -584,18 +617,38 @@ sizing. Consult this before changing any of them.
     full-viewport in-app mode if it is unavailable or denied. Hide navigation,
     metadata, actions and comments, and keep a visible exit control. `Escape`
     exits either mode.
-    Highlights are amber marks stored in `book_notes` as CFI ranges +
-   excerpt + optional note, tappable to jump, listed strictly newest-first
+    Selection marks live in `book_notes` as CFI ranges + excerpt + optional
+   note, tappable to jump, listed strictly newest-first
    — no client re-sort, which would fight the drawer's PAGING: the API
    pages by `(created_at, id)` cursor (`?limit=50`), the drawer loads on
    scroll with the shared TradeHistory sentinel + IntersectionObserver
    pattern rooted at its own scroll box, and the badge/header count comes
-   from the response `total`, not the loaded rows. epub.js paints marks in
-   an SVG pane: the styles argument is SVG ATTRIBUTES (`fill`,
+   from the response `total`, not the loaded rows. `kind` selects the
+   stored `color`: amber highlight, orange note, violet question. Asking
+   Ask from the selection toolbar also stores a violet question mark after
+   opening the conversation, so the passage stays marked. epub.js paints
+   marks in an SVG pane: the styles argument is SVG ATTRIBUTES (`fill`,
    `fill-opacity`) — CSS properties like `background-color` are silently
-   ignored. Text
+   ignored. The left mark rail is a vertical bar at the far left plotting
+   every mark at its whole-book percentage from
+   `locations.percentageFromCfi` (falling back to the spine section while
+   locations generate). The track stops below the top chrome
+   (`env(safe-area-inset-top) + 5rem`) and above the bottom chapter pills
+   (`env(safe-area-inset-bottom) + 4rem`) so top marks are never hidden or
+   unclickable behind the blurred controls or iOS status area. The reader
+    loads all note pages separately from the drawer's paged list for the
+     rail. Tapping or clicking a tick always opens a marks drawer first;
+     only choosing a row in the drawer jumps to its mark. Touch long-press
+     also opens the drawer. It matches the TOC drawer (full-width on phones,
+     21rem anchored to the left on wider screens). Its scrollable list uses
+     large targets and shows each mark's
+    type, chapter, excerpt and percentage. A live “You are here” progress
+    meter uses the current scroll CFI and whole-book percentage. The drawer
+    has an explicit close button and closes on Escape. Jumping to a
+   mark saves the previous CFI in a history stack; the floating button at
+   the right appears while the stack is non-empty and returns to it. Text
    size persists in `ferm:reader-scale` (device preference, not journal
-   data). No DRM, no search/RAG indexing of book text yet.
+   data). No DRM, no RAG indexing of book text; in-book search is local.
  - **Businesses**: `/admin/businesses/cubiq` and `/admin/businesses/trading` routes, with
   the sub-tab pills linking between them. Cubiq is a Soon placeholder only. Trading is the
   swing-trade admin panel: one org at a time (B3 active; Ripio trades the
@@ -854,11 +907,13 @@ off venue shows a Watch badge and one `Enable` button. The
   shared storage key let the last fold wipe earlier ones. Storage loads
    once per page view and is only pruned on expand. Note text renders light
    markdown — `**bold**` and `*italic*` only
-  (`src/lib/markdown-inline.ts`, escape-first then two tag rules) — in the
-  timeline (folded and full) and the note page; editors, copies and
-  exports stay raw. The fold lives in `src/lib/note-fold.svelte.ts`, so the
-  public homepage folds exactly like the admin list, with the same storage
-   key. Single-note pages show the full body and do not fold.
+   (`src/lib/markdown-inline.ts`, escape-first then two tag rules) — in the
+   timeline (folded and full) and the note page; editors, copies and
+   exports stay raw. The fold lives in `src/lib/note-fold.svelte.ts`, so the
+   public homepage folds exactly like the admin list, with the same storage
+    key. On the admin single-note page, place the fold control at the left of
+    the same top toolbar row as note actions on the right; do not spend a
+    separate line on the chevron/Expand label.
   - **Note contents index**: single-note pages show an automatic nested index
     only when the note has more than one Markdown heading, including nested
     headings. Use the same duplicate-safe heading ids as
@@ -958,9 +1013,9 @@ A `0.5rem` rhythm. The values already in use:
 | `gap-3` | 0.75rem | card internals |
 | `mt-2` / `mb-2` | 0.5rem | chip rows, small separators |
 | `mb-4` | 1rem | day sections, card groups |
-| `pt-14` | 3.5rem | legacy page top (retired: no fixed header anymore; the page uses `pt-[max(1rem,env(safe-area-inset-top))]`) |
+| `pt-14` | 3.5rem | legacy page top (retired: no fixed header anymore; pages use `pt-[calc(env(safe-area-inset-top)_+_1.5rem)]`) |
 | `pb-24` | 6rem | page bottom |
-| `px-6` | 1.5rem | horizontal page and composer padding (page uses `px-2` below `sm`) |
+| `px-6` | 1.5rem | horizontal page and composer padding, same on mobile and desktop |
 
 Do not introduce a new spacing value without checking this table first.
 
@@ -1082,8 +1137,8 @@ before it closes the dialog. The toggle animates height, max-width, corner
 radius and backdrop padding over 200 ms; reduced motion turns the animation off.
 
 `ConfigModal`'s tab pills are a horizontal snap carousel, the same pattern as
-the section bar (`no-scrollbar -mx-1 flex min-w-0 flex-1 snap-x gap-2
-overflow-x-auto px-1 pb-1`). They scroll sideways; they never wrap. The body has
+the section bar (`no-scrollbar -mx-1 flex min-w-0 snap-x items-center gap-2
+overflow-x-auto px-1 pb-1 sm:mx-0 sm:px-0`). They scroll sideways; they never wrap. The body has
 a fixed height and `overflow: hidden`, so the `ResizeObserver` that publishes
 that height must observe the **first child** (the panel content), never the
 clipped container: observing the container reports the height it is supposed to
@@ -1190,8 +1245,8 @@ decide, and late content (status chips, test results) gets clipped.
   `Cmd/Ctrl+K` works on every journal route. The home header Search pill (after
   Tags) is the discoverable trigger; it is icon-only on phones. The palette is
   top-anchored (`pt-[max(4rem,12vh)]`, `max-w-xl`), not centered. Results group
-  as Notes, To-Do and Principles, up to ten per kind; `library` and `influences`
-  are reserved until those sections have data. `↑/↓` select, `Enter` opens,
+  as Notes, To-Do and Principles, up to ten per kind; `library`
+  is reserved until that section has data. `↑/↓` select, `Enter` opens,
   `Escape` and the backdrop close. The input placeholder is plain text; the
   `Kbd` chip sits at the right edge of the field. Before a query is typed, the
    palette shows featured mini apps as pre-search options, and from 2 typed
@@ -1218,9 +1273,14 @@ decide, and late content (status chips, test results) gets clipped.
   the note for the next timeline load. `:qrcode` (alias `:qr`) opens the phone
   QR modal; it lists Tailscale, LAN and localhost addresses when available, and
   prefers Tailscale, then LAN, then localhost for the QR code.
-- **Mini apps**: a floating action button at the bottom right opens the mini
+ - **Mini apps**: a floating action button at the bottom right opens the mini
   apps modal. It mounts in the root layout, so every page shows it; the EPUB
-  reader (`/admin/book/*`) is the only exception. Tools live at `/tools/<id>`,
+  reader (`/admin/book/*`) is the only exception. A short tap opens the picker;
+  a 550 ms press opens Ask directly and seeds its input with the current route.
+  On an admin note page, the seed includes the note id, title and a short
+  content excerpt so a request to edit the note targets the right record.
+  Movement cancels the hold, and the context-menu callout is suppressed.
+  Tools live at `/tools/<id>`,
   outside `/admin`, so a later non-admin viewer can open them. The public
   homepage lists the same tools in a `Tools` collapsible section at the bottom,
   with each app's one-line description. **Ask** is always the first row and uses
@@ -1345,17 +1405,20 @@ decide, and late content (status chips, test results) gets clipped.
   `playChime()` in the same module. Autoplay policy means iOS/Safari stays
   silent until the first user gesture unlocks the `AudioContext`; the toast
   itself always shows.
-- **Loading feedback**: a static pill in `app.html` covers hydration no Svelte
-  code can see. `NavigationLoader` removes it on mount and takes over: the first
-  tracked wait shows at once, later route changes and data waits keep the 120 ms
-  anti-flash delay. Both use a glassy full-screen backdrop (`white/25`, or
-  `stone-950/25` in dark, plus `backdrop-blur-md`). The backdrop blocks pointer
-  input while visible and shows `cursor-wait`; do not let clicks reach the page
-  below. Track loads and mutations with
-  `loading.track()` from `$lib/loading.svelte`; never track quiet work (tag
-  colors, summary refresh, polling, optimistic saves). Keep contextual busy
-  states such as the Heatmap button and `RestoreOverlay`; do not add per-route
-  spinners.
+- **Loading feedback**: a thin amber bar across the top of the viewport
+  (offset by `env(safe-area-inset-top)`), never a full-screen scrim. The static
+  `#boot-loader` in `app.html` covers hydration; `app.css` overrides its inline
+  full-screen blur into the same bar (hiding `.boot-pill`), and
+  `NavigationLoader` removes it on mount and takes over. The first tracked wait
+  shows at once, while route changes and later `loading.track()` waits keep the
+  120 ms anti-flash delay. The bar is `pointer-events-none` and does not dim,
+  blur or block content: reading and other work continue while requests run.
+  `NavigationLoader` hides on `/admin/book/` too. Track user-facing loads and
+  mutations with `loading.track()` from `$lib/loading.svelte`; never track quiet
+  work (tag colors, summary refresh, polling, optimistic saves). Keep contextual
+  busy states such as the Heatmap button; reserve full-screen blocking overlays
+  for explicit modal tasks like `RestoreOverlay` or the lock screen, never for
+  ordinary loading. Do not add per-route spinners.
 - **Older engines**: `backdrop-filter` is detected with `@supports` in
   `app.css` (and in the boot-loader block in `app.html`), including the
   `-webkit-` form. Without it, remove the blur and use a more opaque scrim so

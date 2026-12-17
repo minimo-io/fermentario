@@ -58,7 +58,7 @@
 </svelte:head>
 
 <main class="min-h-dvh">
-	<div class="mx-auto {contentClass} px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
+	<div class="mx-auto {contentClass} px-6 pt-[calc(env(safe-area-inset-top)_+_1.5rem)] pb-24">
 		<header class="mb-5">
 			<button
 				type="button"

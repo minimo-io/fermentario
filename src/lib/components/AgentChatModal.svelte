@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { fade, fly, slide } from 'svelte/transition';
 	import Send from '@lucide/svelte/icons/send';
 	import X from '@lucide/svelte/icons/x';
@@ -48,6 +48,7 @@
 	let status = $state<AgentStatus | null>(null);
 	let savingSelection = $state(false);
 	let conversation = $state<HTMLDivElement | null>(null);
+	let inputEl = $state<HTMLTextAreaElement | null>(null);
 	let storageKey = $state('');
 	let restored = $state(false);
 	let confirmingNew = $state(false);
@@ -124,8 +125,24 @@
 
 	// The modal stays mounted while minimized so a running answer can finish.
 	// Restore the conversation once and refresh harness/model choices on reopen.
+	// A prompt seeded from another view (such as a book passage) lands in the
+	// input once: the user can edit it, or send it as is.
+	$effect(() => {
+		const seed = miniApps.agentChatSeed;
+		if (!open || !seed) return;
+		miniApps.consumeAgentChatSeed(seed.id);
+		input = seed.text;
+		error = '';
+		void tick().then(() => {
+			if (!inputEl) return;
+			inputEl.focus();
+			inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+		});
+	});
+
 	$effect(() => {
 		if (!open) return;
+		miniApps.agentChatUnread = false;
 		if (!initialized) {
 			initialized = true;
 			void initialize();
@@ -326,6 +343,7 @@
 						completed = true;
 						progress = '';
 						saveConversation();
+						if (!open) miniApps.agentChatUnread = true;
 					} else if (event.type === 'error') {
 						streamError = event.message ?? 'The agent could not answer.';
 					}
@@ -461,7 +479,7 @@
 							<label class="flex min-w-0 flex-1 items-center gap-1.5">
 								<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-stone-400">Harness</span>
 								<select
-									class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-400 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200"
+									class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-base text-stone-700 outline-none focus:border-stone-400 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200"
 									aria-label="Harness"
 									value={status.selected ?? ''}
 									disabled={savingSelection || busy}
@@ -476,7 +494,7 @@
 							<label class="flex min-w-0 flex-[1.4] items-center gap-1.5">
 								<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-stone-400">Model</span>
 								<select
-									class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-700 outline-none focus:border-stone-400 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200"
+									class="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-base text-stone-700 outline-none focus:border-stone-400 disabled:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200"
 									aria-label="Model"
 									value={status.selectedModel}
 									disabled={savingSelection || busy || !status.selected}
@@ -540,7 +558,7 @@
 		</div>
 		<form class="shrink-0 border-t border-stone-200 p-3 dark:border-stone-800" onsubmit={(event) => { event.preventDefault(); void send(); }}>
 			<div class="flex items-end gap-2 rounded-2xl border border-stone-300 bg-white p-2 dark:border-stone-700 dark:bg-stone-950">
-				<textarea bind:value={input} rows="2" maxlength="2000" aria-label="Ask a question" placeholder="Ask about your Fermentario data…" class="max-h-32 min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-1 text-sm text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100" onkeydown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }}></textarea>
+				<textarea bind:this={inputEl} bind:value={input} rows="2" maxlength="2000" aria-label="Ask a question" placeholder="Ask about your Fermentario data…" class="max-h-32 min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-1 text-base text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100" onkeydown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }}></textarea>
 			{#if busy}
 				<button type="button" aria-label="Stop the answer" onclick={stopAnswer} class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-stone-900 text-white dark:bg-stone-700"><Square class="h-4 w-4" /></button>
 			{:else}

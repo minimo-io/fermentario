@@ -45,7 +45,7 @@
 </svelte:head>
 
 <main class="min-h-dvh">
-	<div class="mx-auto {contentClass} px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
+	<div class="mx-auto {contentClass} px-6 pt-[calc(env(safe-area-inset-top)_+_1.5rem)] pb-24">
 		<header class="mb-5">
 			<a href="/admin/notes" class="inline-flex items-center gap-1 text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200">
 				<ArrowLeft class="h-3.5 w-3.5" /> All notes
