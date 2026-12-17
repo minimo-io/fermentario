@@ -1,6 +1,22 @@
 # Lessons Learned
 
+## Offline PWA must work under `vite dev`
+- This app only runs on the dev server, where `$service-worker` `build` is empty
+  and the page loads modules from `/node_modules/.vite/deps`, `/src` and `/@vite`.
+  A worker that skips those paths (or caches only `build` files) shows the
+  boot loader forever when the server stops: the cached HTML loads, no module does.
+- Dev uses network-first for every same-origin GET and keeps the last good copy;
+  navigations fall back to the cached page. Cache only `200`, non-redirected answers.
+- A silent server (Tailscale down) never refuses the connection, so add a short
+  fetch timeout and remember the server is down for ~10 s; otherwise each module waits
+  its own timeout. Never let `respondWith` resolve to `undefined`: use `Response.error()`.
+- The worker only caches what the browser loaded online with the new worker active.
+  After changing it, load each route once online (twice for the first install).
+- Service workers need a secure context: `https://` or `localhost`. Plain
+  `http://<tailscale-ip>:4173` never registers one.
+
 ## Service worker must bypass Vite dev assets
+- Superseded by the entry above: bypassing dev paths removed offline support.
 - Skip `/node_modules/`, `/@`, `/src/`, and `/.svelte-kit/` in
   `src/service-worker.ts` and skip `PAGE_CACHE` when `build.length === 0`.
   Otherwise stale HTML caches old `?v=...` Vite optimize hashes that return
